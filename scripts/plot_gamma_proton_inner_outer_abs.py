@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Proton-only diffuse gamma-ray spectrum for Inner/Outer Galaxy, now WITH
+"""Proton-only diffuse gamma-ray spectrum for the Inner Galaxy, WITH
 gamma-ray absorption (e^{-tau} applied per 0.5 kpc bin along the line of
 sight, exactly as in calc_diffuse_gamma_gsf_ism.py).
 
     inner: 10 deg <= l <= 125 deg, |b| <= 5 deg
-    outer: 125 deg <  l <= 235 deg, |b| <= 5 deg
 
 Solid curves: with absorption.  Dashed: no absorption (for comparison).
+DGE sensitivity curves: only 3 yr and 10 yr are plotted.
 """
 import numpy as np
 import matplotlib as mpl
@@ -134,16 +134,9 @@ def main():
             label=r"Inner ($10^\circ$–$125^\circ$, $|b|\leq5^\circ$), absorbed")
     ax.plot(eg_tev, k_in * e2(n_in_no), color=c_in, lw=1.3, ls="--", alpha=0.75,
             label="Inner, no absorption")
-    ax.plot(eg_tev, k_out * e2(n_out_abs), color=c_out, lw=2.2,
-            solid_capstyle="round",
-            label=r"Outer ($125^\circ$–$235^\circ$, $|b|\leq5^\circ$), absorbed")
-    ax.plot(eg_tev, k_out * e2(n_out_no), color=c_out, lw=1.3, ls="--", alpha=0.75,
-            label="Outer, no absorption")
 
     ax.plot(eg_tev, m_inner, color="#008a17", lw=1.5, ls="-.",
             label="Model: Inner Galaxy")
-    ax.plot(eg_tev, m_outer, color="#6a4ce2", lw=1.5, ls="-.",
-            label="Model: Outer Galaxy")
 
     # DGE diffuse sensitivity (5 sigma), bins 10^5.50-10^7.00 GeV
     sens_lo = np.array([5.50, 5.75, 6.00, 6.25, 6.50, 6.75])
@@ -152,25 +145,25 @@ def main():
     hi_tev = 10 ** (sens_hi - 3)
     cen_tev = 10 ** (0.5 * (sens_lo + sens_hi) - 3)
     sens_data = [
-        ("DGE 1 yr", np.array([3.0570e-12, 1.2927e-12, 1.1314e-12,
+        ("MPA 1 yr", np.array([3.0570e-12, 1.2927e-12, 1.1314e-12,
                                4.2438e-13, 3.7295e-13, 9.1642e-13]),
          "o", "#191919"),
-        ("DGE 3 yr", np.array([1.7644e-12, 7.4547e-13, 6.5154e-13,
+        ("MPA 3 yr", np.array([1.7644e-12, 7.4547e-13, 6.5154e-13,
                                2.4243e-13, 2.1137e-13, 5.2392e-13]),
-         "^", "#666666"),
-        ("DGE 10 yr", np.array([9.6619e-13, 4.0801e-13, 3.5630e-13,
+         "^", "#d62728"),
+        ("MPA 10 yr", np.array([9.6619e-13, 4.0801e-13, 3.5630e-13,
                                 1.3190e-13, 1.1441e-13, 2.8520e-13]),
-         "s", "#9a9a9a"),
+         "s", "#ff7f7f"),
     ]
     from scipy.interpolate import PchipInterpolator
     lx = np.log10(cen_tev)
     xs = np.linspace(lx[0], lx[-1], 300)
-    for label, vals, marker, color in sens_data:
+    # 只画 3 yr 和 10 yr 的 MPA 灵敏度曲线（红线，无数据点）
+    sens_plot = [s for s in sens_data if "1 yr" not in s[0]]
+    for label, vals, marker, color in sens_plot:
         interp = PchipInterpolator(lx, np.log10(vals))
-        ax.plot(10 ** xs, 10 ** interp(xs), color=color, lw=1.2, alpha=0.75,
+        ax.plot(10 ** xs, 10 ** interp(xs), color=color, lw=2.6, alpha=0.9,
                 zorder=4, label=label)
-        ax.plot(cen_tev, vals, marker, ms=3.2, color=color, alpha=0.6,
-                ls="none", zorder=5)
 
     np.savetxt(
         "dge_sensitivity_1_3_10yr.csv",
@@ -184,7 +177,7 @@ def main():
     print("wrote dge_sensitivity_1_3_10yr.csv")
 
     ax.text(0.03, 0.035,
-            f"Inner $\\times${k_in:.2f}, Outer $\\times${k_out:.2f}",
+            f"Inner $\\times${k_in:.2f}",
             transform=ax.transAxes, fontsize=9, color=ink2, ha="left",
             va="bottom")
 
@@ -218,7 +211,7 @@ def main():
     leg.get_frame().set_linewidth(0.8)
 
     ax.set_title("proton diffuse $\\gamma$-ray spectrum "
-                 "(Inner / Outer)", fontsize=12.5, color=ink, pad=10)
+                 "(Inner Galaxy)", fontsize=12.5, color=ink, pad=10)
 
     fig.tight_layout()
     fig.savefig("gamma_spectrum_proton_inner_outer_abs.png", dpi=200)

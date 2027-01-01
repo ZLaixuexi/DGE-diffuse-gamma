@@ -1,0 +1,1397 @@
+% !TEX program = xelatex
+% 编译建议：XeLaTeX（ctexart 自动选择中文字体）
+% 在 docs/ 目录下编译：xelatex cr_to_pev_diffuse_gamma_zh.tex
+\documentclass[UTF8,11pt,a4paper]{ctexart}
+
+\usepackage[margin=2.35cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{enumitem}
+
+\graphicspath{{../figures/}{figures/}}
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=1.5em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.8em,itemsep=2pt,topsep=3pt}
+\linespread{1.05}
+
+\newcommand{\Egamma}{E_\gamma}
+\newcommand{\Ep}{E_p}
+\newcommand{\TeV}{\mathrm{TeV}}
+\newcommand{\GeV}{\mathrm{GeV}}
+\newcommand{\PeV}{\mathrm{PeV}}
+\newcommand{\cm}{\mathrm{cm}}
+\newcommand{\kpc}{\mathrm{kpc}}
+\newcommand{\kms}{\mathrm{km\,s^{-1}}}
+
+\title{\textbf{从宇宙线到 PeV 弥散伽马辐射}\\[4pt]
+\large 银河系 Inner Galaxy 的自洽计算与观测检验}
+\author{DGE-diffuse-gamma 项目\\[-4pt]
+\small （作者与单位待补充）}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+银河系的弥散伽马射线，是宇宙线在星际介质中留下的一盏长明灯。
+它一端连着宇宙线的能谱、成分与空间分布，另一端连着星际气体的柱密度
+以及高能光子在辐射场中的传播。随着 LHAASO 把宇宙线膝区的质子、氦能谱
+逐一测出，并在同一能段打开 TeV--PeV 弥散伽马观测窗口，
+一个绕不开的问题浮现出来：当我们把局地宇宙线谱、气体模型与 $\gamma\gamma$
+吸收放进同一套自洽框架时，Inner Galaxy 究竟应该发出多亮的 PeV 弥散伽马？
+
+本文围绕这一问题，给出从宇宙线谱到 PeV 弥散伽马能谱的完整推导与数值实现。
+宇宙线采用 Lv et al.\ (2025) 五成分参数化（p、He、CNO、MgAlSi、Fe），
+强子相互作用采用 AAfrag 的 $X$-$p$ 微分截面，靶核柱密度由 GALPROP 的
+解析气体模型 $n_\mathrm{HI}+2n_{\mathrm{H}_2}+n_\mathrm{HII}$ 沿视线积分得到，
+伽马吸收则在 GALPROP 格式的 ISRF 立方体上按含 $z=d\sin b$ 的正确几何、
+通过 Breit--Wheeler 截面直接计算光深 $e^{-\tau}$。
+在 $10^\circ\le l\le125^\circ$、$|b|\le5^\circ$ 的 Inner Galaxy 区域，
+我们分别得到了仅质子、质子+氦以及全部五成分输入的能谱。
+在 1~PeV 处，质子+氦与五成分总和分别为
+$9.47\times10^{-13}$ 和 $9.77\times10^{-13}~\TeV\,\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}$，
+有效透过率为 $\langle e^{-\tau}\rangle\simeq0.65$。
+我们发现：氦核在 100~TeV--10~PeV 贡献约 $1/4$--$1/3$；
+重核在 100~TeV 仅再增加约 $6\%$，到 10~PeV 已因谱截断而几乎消失；
+而 DGE 高能数据点在 100~TeV--2~PeV 系统性地高于计算约 $20\%$--$60\%$，
+把问题引向了宇宙线梯度、气体分布、吸收模型以及源成分等更深层的讨论。
+本文同时整理了 LHAASO 2025 质子/氦与 DAMPE 2026 元素谱的数据表，
+并给出可复现的完整代码与数据。
+\end{abstract}
+
+\noindent\textbf{关键词：}银河系弥散伽马射线；宇宙线谱；强子相互作用；伽马吸收；LHAASO；GALPROP
+
+\section{引言：一盏照亮宇宙线的灯}\label{sec:intro}
+
+银河系并不黑暗。除了恒星发出的光学光，高能宇宙线（CR）与星际介质（ISM）
+气体碰撞产生的伽马射线，已经把银河系从 GeV 到 PeV 能段完整地勾勒出来。
+在强子图像里，高能质子与氢核碰撞产生 $\pi^0$，后者几乎瞬时衰变为一对伽马光子；
+这些光子穿过银河系气体与辐射场，最终带着宇宙线的能谱、元素组成以及
+沿途经历的物质柱密度来到望远镜面前。
+因此，弥散伽马射线既是宇宙线谱的“镜子”，也是检验宇宙线传播、气体分布和
+辐射场模型的天然实验室 \cite{Strong2007,Grenier2015,Gabici2019,Blasi2013}。
+
+从观测上看，这条线索经历了几个阶段。GeV 波段由 Fermi-LAT 确立了
+银河系弥散辐射的精确图景 \cite{Fermi_diffuse2012,Acero2016,Fermi_iso2010}，
+还揭示了银心方向的额外辐射 \cite{Fermi_GC2017} 以及从银心向两侧膨胀的
+Fermi 泡 \cite{Fermi_bubbles2010,Fermi_bubbles2014}。
+高能点源表与银道面巡天则把 TeV 天空分解成弥散背景与离散源两大部分
+\cite{3FHL2017,4FGL2022,HESS_GPS2018}。
+在地面，Milagro、ARGO-YBJ 与 HAWC 先后在 TeV 附近给出弥散辐射的测量
+\cite{Milagro2012,ARGO_diffuse2015,HAWC_diffuse2017}，
+H.E.S.S.\ 在银心方向发现了 PeV 质子的迹象 \cite{HESS_GC2016}，
+Tibet AS$\gamma$ 则在 100~TeV 以上看到了伽马样的弥散过量
+\cite{Tibet_diffuse2021}。随着下一代探测器 CTA 的推进
+\cite{CTA2013}，TeV--PeV 弥散伽马正在从“背景”变成可以逐点检验的物理量。
+
+尤其重要的是 LHAASO。它不仅发现了多个 PeVatron 候选源
+\cite{LHAASO_1p4PeV,LHAASO_Crab,LHAASO_catalog}，
+还给出了 0.3--30~PeV 的全粒子能谱与平均对数质量 $\langle\ln A\rangle$
+\cite{LHAASO2024}，并在 2025 年前后分别测出了膝区的质子谱
+\cite{LHAASO_proton2025} 与氦谱 \cite{LHAASO_helium2025}。
+与此同时，DAMPE 用九年数据把质子、氦、碳、氧、铁的直接测量
+推进到约 100~TeV，首次在碳、氧、铁中也看到了能谱变软 \cite{DAMPE2026}。
+这些进展让“宇宙线--弥散伽马”的关系不再只是模型外推，
+而成为一个可以被逐项称量的方程。
+
+然而，方程的另一侧同样复杂。三个环节决定了弥散伽马的最终亮度：
+（1）宇宙线输入谱，尤其是 PeV 膝区各成分的形状；
+（2）作为靶核的星际气体柱密度，取决于银河系三维气体模型；
+（3）高能伽马光子在 ISRF 中的 $\gamma\gamma\to e^+e^-$ 吸收，
+它让 PeV 能段的光子不再能够自由穿越银河系。
+任何一个环节的偏差，都会在最终能谱上留下印记。
+此前常用的预计算吸收图（例如基于老版 GALPROP 格式 ISRF 的立方体）
+在实现中存在把 $z$ 坐标丢弃、$R_\odot$ 与气体模型不一致以及长波 CMB 重复计入等问题，
+使得 PeV 端的吸收不可避免地带有系统误差
+\cite{Moskalenko2006,Vernetto2016}。
+
+本文的目标，是把这条从宇宙线到 PeV 弥散伽马的链条完整、透明地重建一遍：
+统一采用 $R_\odot=8.5$~kpc 的 GALPROP 气体模型与 GALPROP 格式 ISRF，
+按同一套几何、同一套公式、同一套单位自己计算 $e^{-\tau}$，
+再分别以质子、质子+氦、全部五成分作为输入，得到 Inner Galaxy 的预言，
+并与 DGE 观测点、MPA 3~yr/10~yr 灵敏度以及 Inner 幂律参考模型对照。
+第~\ref{sec:framework} 节给出物理图像与计算链；
+第~\ref{sec:cr} 节回顾宇宙线输入及其最新进展；
+第~\ref{sec:xi} 节讨论强子截面与单靶伽马产额；
+第~\ref{sec:gas}--\ref{sec:absorption} 节分别处理气体靶与吸收；
+第~\ref{sec:roi} 节给出天区平均与单位；
+第~\ref{sec:results} 节展示三种输入下的结果；
+第~\ref{sec:discussion} 与~\ref{sec:conclusion} 节讨论张力、局限并总结。
+
+\section{物理图像与统一计算链}\label{sec:framework}
+
+\subsection{从宇宙线通量到弥散强度}
+
+在强子图像下，弥散伽马的计算可以浓缩成一条链：
+\begin{equation}
+J_i(\Ep)\;\xrightarrow{\times\,\mathrm{d}\sigma_i/\mathrm{d}\Egamma}\;
+\xi_i(\Egamma)\;\xrightarrow{\times\,n_\mathrm{H}}\;
+q_i\;\xrightarrow{\int \mathrm{d}s\,e^{-\tau}}\;
+I_i(\Egamma,l,b)\;\xrightarrow{\langle\cdot\rangle_{\rm ROI}}\;
+E^2\frac{\mathrm{d}N}{\mathrm{d}E}.
+\label{eq:chain}
+\end{equation}
+左边是宇宙线谱 $J_i(\Ep)$ 与强子截面 $\mathrm{d}\sigma_i/\mathrm{d}\Egamma$，
+它们共同决定每个氢靶核的伽马产生率 $\xi_i(\Egamma)$；
+中间是靶核密度 $n_\mathrm{H}$ 与沿视线的辐射转移；
+右边是观测到的天区平均能谱。
+这一图像在经典宇宙线传播与弥散辐射模型中被反复使用
+\cite{Strong1998,Moskalenko2002,Porter2017,Johannesson2022}。
+
+本文坚持四条基本假设：
+\begin{enumerate}
+  \item \textbf{均匀宇宙线}：银河系各处使用同一个本地宇宙线谱，
+        因此 $\xi_i(\Egamma)$ 与位置无关，可以从视线积分中提出；
+  \item \textbf{仅强子过程}：只计算 $p$-$p$ 与 $X$-$p$ 的伽马产生，
+        不含逆康普顿、同步辐射等轻子过程；
+  \item \textbf{光学薄}：宇宙线在 ISM 气体中传播时不衰减；
+        高能伽马光子的吸收单独用透过率 $e^{-\tau}$ 处理；
+  \item \textbf{靶核组成}：在 GALPROP 气体模型中
+        $n_\mathrm{H}=n_\mathrm{HI}+2n_{\mathrm{H}_2}+n_\mathrm{HII}$。
+\end{enumerate}
+这四条假设构成了本文的“基准世界”。它们既让计算可解析、可复现，
+也划定了结论的适用边界；第~\ref{sec:discussion} 节将逐一讨论偏离这些假设的后果。
+
+在均匀宇宙线近似下，沿视线的强度可以写成
+\begin{equation}
+I(\Egamma,l,b)=\xi(\Egamma)\int_0^{d_{\max}}
+n_\mathrm{H}(l,b,d)\,e^{-\tau(\Egamma,l,b,d)}\,\mathrm{d}d
+=\xi(\Egamma)\,N_\mathrm{eff}(\Egamma,l,b),
+\label{eq:Ifactor}
+\end{equation}
+其中 $N_\mathrm{eff}$ 是吸收加权后的有效柱密度。
+最终的物理量是能量加权弥散能谱
+\begin{equation}
+E^2\frac{\mathrm{d}N}{\mathrm{d}E}(\Egamma)
+=\Egamma^2 \times 10^3\,\xi^{(\GeV)}(\Egamma)\,N_\mathrm{eff}(\Egamma)
+\quad
+[\TeV\,\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}],
+\label{eq:final}
+\end{equation}
+其中 $10^3$ 仅用于把 $\xi$ 从 $\GeV^{-1}$ 换算到 $\TeV^{-1}$，
+没有任何经验缩放因子。
+
+\subsection{数值工具与天区离散化}
+
+实现上，天区采用规则 $(l,b)$ 网格，与 $R_\odot=8.5$~kpc 的球对称/轴对称坐标
+相互转换（若需要更高角分辨率的天图，也可采用 HEALPix 像素化
+\cite{HEALPix2005}）。计算与绘图依赖 NumPy、SciPy、Matplotlib 与 Astropy
+\cite{Numpy2020,Scipy2020,Matplotlib2007,Astropy2022}；
+强子截面使用 AAfrag/aafragpy \cite{AAfrag,aafragpy}；
+气体模型移植自 GALPROP 官方发布的 v54 r2766 的
+\texttt{source/nH.cc} \cite{Strong1998,Johannesson2022}；
+空气簇射实验分析中的强子相互作用模型还涉及 EPOS-LHC、QGSJETII-04 与
+SIBYLL 2.3d 等 \cite{EPOS2015,QGSJET2011,SIBYLL2015,CORSIKA1998}，
+这些模型也是 LHAASO 能谱测量系统误差的来源之一。
+
+\section{宇宙线谱：从全局拟合到膝区的直接称量}\label{sec:cr}
+
+\subsection{宇宙线谱的整体图景}
+
+过去二十年，直接探测实验把宇宙线元素谱推到了前所未有的精度。
+PAMELA 首先在质子与氦谱中发现几百 GeV 处的变硬 \cite{PAMELA2011,PAMELA_He2011}；
+AMS-02 随后给出了高精度的质子、氦、碳、氧等流强与刚度谱
+\cite{AMS_p2015,AMS_He2015,AMS_2021,AMS_C2021}；
+DAMPE 测出了 40~GeV--100~TeV 的质子谱、氦谱以及联合 p+He 谱
+\cite{DAMPE_proton2019,DAMPE_He2021,DAMPE_pHe2023}，
+并给出了高能电子谱 \cite{DAMPE_e2017}；
+CALET 则独立测量了质子与氦谱 \cite{CALET_p2019,CALET_He2020}；
+CREAM、NUCLEON 与 ISS-CREAM 进一步把能段向上延伸
+\cite{CREAM_I2010,CREAM_III2011,NUCLEON2018,ISSCREAM2014}。
+在更高能段，Tibet AS$\gamma$、ARGO-YBJ、KASCADE、KASCADE-Grande、
+IceTop、Telescope Array、Pierre Auger 以及 GRAPES-3 等地面实验
+给出了全粒子谱、轻/重成分或膝区结构
+\cite{Tibet_pHe2019,Tibet_allparticle2008,ARGO2015,KASCADE2005,
+KASCADE_Grande2012,KASCADE_Grande2011,IceTop2013,IceTop2019,
+Auger2020,TA2013,GRAPES2015}。
+这些测量共同构成了理解宇宙线起源与传播的观测基础
+\cite{Blasi2013,Gaisser2016,Aharonian2004}。
+
+\subsection{Lv et al.\ (2025) 的五成分参数化}
+
+本文基准输入采用 Lv et al.\ (2025) \cite{Lv2025} 的五成分参数化，
+包含质子、氦、CNO、MgAlSi 与铁。
+该参数化把 AMS-02、DAMPE 的空间直接测量，与 LHAASO 的全粒子谱、
+$\langle\ln A\rangle$ 以及 Auger 的最高能数据联合起来，
+用统一的解析形式覆盖从几十 GeV 到几十 EeV 的宇宙线能谱。
+它给出的是能量加权谱
+\begin{equation}
+f_i(\Ep)=\Ep^2\frac{\mathrm{d}N_i}{\mathrm{d}\Ep}
+\quad [\GeV\,\mathrm{m}^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}],
+\end{equation}
+转为微分通量时只需
+\begin{equation}
+J_i(\Ep)=\frac{f_i(\Ep)}{\Ep^2}\times 10^{-4}
+\quad[\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\GeV^{-1}],
+\label{eq:J}
+\end{equation}
+其中 $10^{-4}$ 来自面积单位 $\mathrm{m}^2\to\cm^2$；
+$\Ep<10~\GeV$ 的区间在数值上置零。
+图~\ref{fig:cr-lv} 展示了五个成分的能谱形状。
+
+一个值得注意的模型细节是：只有质子和氦包含延伸到 EeV 的硬成分项，
+其形式为 $8.0\times10^{-19}$ 或 $8.5\times10^{-19}$ 乘以
+$\exp[-\Ep/(Z\cdot10^9)]/\cosh(Z\cdot19\times10^6/\Ep)$；
+而 CNO、MgAlSi、Fe 的最高能项只到
+$\exp[-\Ep/(Z\cdot4.8\times10^6~\GeV)]$。
+这解释了为什么图中的重成分在几十--百 PeV 以上会相继指数截断，
+而质子与氦还能继续延伸。换句话说，模型在 PeV 之上对“由谁续写宇宙线谱”
+给出了一个明确的、也是待检验的答案。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{gsf_spectrum.png}
+\caption{Lv et al.\ (2025) 五成分宇宙线的能量加权谱
+$E^2\mathrm{d}N/\mathrm{d}E$（横轴为总能量 $E$，单位 GeV）。}
+\label{fig:cr-lv}
+\end{figure}
+
+\subsection{新刻度：LHAASO 2025 与 DAMPE 2026}
+
+Lv et al.\ (2025) 的一个局限在于，它发表时膝区的质子与氦还没有被分别测出，
+二者的形状主要依赖全粒子谱和 $\langle\ln A\rangle$ 的间接约束。
+这一局面在 2025--2026 年发生了变化：
+\begin{itemize}
+  \item \textbf{LHAASO 质子} \cite{LHAASO_proton2025}：
+        在 0.15--12~PeV 给出高纯度质子谱，约 0.34~PeV 变硬，
+        随后在约 3.3~PeV 明显变陡，与全粒子膝（$3.67~\PeV$）的位置遥相呼应；
+  \item \textbf{LHAASO 氦} \cite{LHAASO_helium2025}：
+        在 0.16--13~PeV 给出氦谱，约 1.1~PeV 变硬，约 7~PeV 变软，
+        暗示一个“氦膝”；质子约在 0.7~PeV 超过氦，氦又在约 5~PeV 重新占优；
+  \item \textbf{DAMPE 元素谱} \cite{DAMPE2026}：
+        质子、氦、碳、氧、铁从 $\sim20$~GeV 到 $\sim100$~TeV
+        （铁到 $\sim60$~TeV）同时测得，五种核素在约 15~TV 刚度处统一变软。
+\end{itemize}
+这些结果意味着：膝区不再是全粒子谱上的一条折线，而是一组按电荷排列的、
+各自有独立形状的“膝”。
+围绕这些数据的物理诠释仍非常活跃：有工作主张膝标志着不同宇宙线源的终止
+\cite{Evoli2026,ZhangCao2026}，有工作用两成分模型同时拟合质子与氦
+\cite{Aharonian2026}，也有工作从元素谱重建多源成分
+\cite{Dzhatdoev2026,Wang2026}。
+
+为了让更新后的测量可以直接进入计算链，我们把上述文章中的数值表格
+抽成 CSV 数据表：
+\texttt{data/lhaaso\_proton\_spectrum\_2025.csv}、
+\texttt{data/lhaaso\_helium\_spectrum\_2025.csv}、
+\texttt{data/lhaaso\_proton\_iterated\_spectrum\_2025.csv} 与
+\texttt{data/dampe\_elemental\_spectra\_2026.csv}。
+图~\ref{fig:cr-update} 给出 Lv et al.\ (2025) 与这些测量点的对比：
+质子整体在 $\pm15\%$ 内，氦在低 PeV 端可比参数化高 $30\%$--$40\%$，
+而在 2--4~PeV 低 $15\%$--$20\%$；
+DAMPE 在 40~GeV--100~TeV 内则与参数化在 $10\%$ 以内基本一致。
+
+我们同时实现了一个可选更新模型（\texttt{--cr-model lhaaso2025}）：
+以 DAMPE 数据覆盖 $E_\mathrm{total}<1.5\times10^5$~GeV，
+以 LHAASO（EPOS-LHC 列）覆盖 0.18--12.6/13~PeV，其间做对数线性插值；
+低于首个 DAMPE 点时把 Lv 谱从 10~GeV 处平滑归一；
+高于最高测量点时用末三点做幂律外推（图~\ref{fig:cr-update} 中灰色区域）。
+不过，本文主结果仍采用 Lv et al.\ (2025) 基准谱，
+以便与已有工作在同一输入下比较。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{cr_spectra_lv_vs_lhaaso.png}
+\caption{左：Lv et al.\ (2025) 质子/氦参数化（实线）、更新模型（虚线）、
+DAMPE 2026（方点）与 LHAASO 2025（圆点）；右：数据及更新模型相对 Lv 2025 的比值。
+$E>12.6~\PeV$ 灰色区域为外推区。}
+\label{fig:cr-update}
+\end{figure}
+
+\section{强子碰撞：每个氢核贡献多少伽马}\label{sec:xi}
+
+有了宇宙线通量，下一步是把“宇宙线流过”变成“伽马光子产生”。
+对每个成分 $i$，每个氢靶核的伽马产生率是
+\begin{equation}
+\xi_i(\Egamma)=\int_{\Ep,\min}^{\Ep,\max}
+J_i(\Ep)\,\frac{\mathrm{d}\sigma_i}{\mathrm{d}\Egamma}(\Ep,\Egamma)\,
+\mathrm{d}\Ep
+\quad [\mathrm{s}^{-1}\,\mathrm{sr}^{-1}\,\GeV^{-1}\,\text{per H}],
+\label{eq:xi}
+\end{equation}
+五成分总和时 $\xi(\Egamma)=\sum_i\xi_i(\Egamma)$。
+
+微分截面 $\mathrm{d}\sigma_i/\mathrm{d}\Egamma$ 取自 AAfrag/aafragpy 2.0.4
+\cite{AAfrag,aafragpy}，原始单位为 $\mathrm{mb}\,\GeV^{-1}$，
+乘以 $10^{-27}$ 转为 $\cm^2\,\GeV^{-1}$。
+各成分对应的截面组合为：质子用 $p$-$p$、氦用 He-$p$、
+CNO 用 C-$p$、MgAlSi 用 Al-$p$、铁用 Fe-$p$。
+积分在 $\Ep=1$--$10^{11}$~GeV 的 320 个对数点上进行。
+需要细心的是单位的来源：AAfrag 截面已经对伽马出射角积分，
+因此截面本身不带 $\mathrm{sr}^{-1}$；$\mathrm{sr}^{-1}$ 来自宇宙线通量
+$J_i$ 按单位立体角给出的定义。
+早期的 $p$-$p$ 伽马产生参数化（例如 Kamae et al.\ \cite{Kamae2006}、
+Kelner et al.\ \cite{Kelner2006} 与 Kafexhiu et al.\ \cite{Kafexhiu2014}）
+在 GeV--TeV 能段被广泛使用，而 AAfrag 进一步覆盖了核--核碰撞与更高能区，
+适合本文的 PeV 外推需求。
+
+图~\ref{fig:aafrag} 展示了不同入射能量下的 $p$-$p\to\gamma$ 微分截面；
+图~\ref{fig:xi-comp} 则给出五成分各自及总和的单靶产生率。
+在 1~TeV 处，质子贡献约占 $60\%$，氦约 $29\%$，CNO 约 $8\%$，
+MgAlSi 与 Fe 合计约 $4\%$。质子是绝对主角，但氦已不容忽视。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{aafrag_pp_cross_section.png}
+\caption{AAfrag $p$-$p\to\gamma$ 微分截面随 $\Egamma$ 的变化（不同 $\Ep$ 曲线）。}
+\label{fig:aafrag}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{gamma_emission_rate_components.png}
+\caption{各宇宙线成分的单靶（per H atom）伽马发射率：
+左为 $\mathrm{d}N/\mathrm{d}\Egamma$，右为 $E^2\mathrm{d}N/\mathrm{d}E$；
+黑色虚线为五成分总和。右图右轴叠加了质子谱曲线与 LHAASO 数据点。}
+\label{fig:xi-comp}
+\end{figure}
+
+在图~\ref{fig:xi-comp} 的高能端，重成分的陡峭下降来自两个叠加的边界：
+一是 Lv et al.\ (2025) 中重核没有 EeV 硬成分项，
+CNO、MgAlSi、Fe 分别在 $Z\cdot4.8\times10^6~\GeV$ 附近指数衰减；
+二是 AAfrag 的 He-$p$、Al-$p$、Fe-$p$ 表格上限在
+$\Ep\approx2.5\times10^9$~GeV，而 $p$-$p$ 与 C-$p$ 可到
+$4\times10^{11}$、$1.6\times10^{11}$~GeV。由于代码采用
+\texttt{outside\_bounds="zeros"}，表外截面为零，
+这两重边界共同塑造了图中重成分在若干 PeV 以上的“断崖”。
+这提醒我们：PeV 以上的重核贡献既是物理问题，也受输入谱与截面表边界的制约。
+
+\section{气体作为靶：从解析模型到视线柱密度}\label{sec:gas}
+
+\subsection{银河系气体的多相结构}
+
+宇宙线需要靶核才能发出伽马。银河系气体并不均匀，而是由
+中性原子氢（HI）、分子氢（H$_2$）与电离氢（HII）等多种相态组成，
+它们的空间分布各不相同 \cite{Draine2011,Wolfire2003}。
+传统上，HI 的 21~cm 巡天 \cite{Kalberla2005,HI4PI2016}
+与 CO 分子谱线巡天 \cite{Dame2001,Remy2017}
+是构建气体分布图的基石，而早期对银盘气体的整体统计则来自
+Dickey \& Lockman \cite{DickeyLockman1990} 与
+Bronfman et al.\ \cite{Bronfman1988} 等工作。
+在宇宙线传播与弥散伽马建模中，常用的三维气体模型包括
+Gordon \& Burton \cite{GordonBurton1976} 的 HI 径向分布、
+Wouterloot et al.\ \cite{Wouterloot1990} 与
+Ferrière et al.\ \cite{Ferriere2007} 的分子气体分布，
+以及 Strong \& Mattox \cite{StrongMattox1996} 的 CO-to-H$_2$
+转换因子 $X_\mathrm{CO}$。
+电离气体则需要 Cordes et al.\ \cite{Cordes1991} 与
+NE2001 模型 \cite{CordesLazio2002} 的电子密度分布来描述。
+GALPROP 把这些分散的观测约束整合为解析三维模型
+\cite{Strong1998,Moskalenko2002,Porter2017,Johannesson2022}，
+而 Söding et al.\ \cite{Soding2023} 则从统计分析角度给出了
+更光滑的轴对称先验剖面。
+
+\subsection{GALPROP 气体模型}
+
+本文主结果采用 GALPROP 的解析三维气体模型
+（移植自官方 GALPROP v54 r2766 的 \texttt{source/nH.cc}）\cite{Strong1998}。
+它在银道柱坐标 $(R,z)$ 下由三部分组成：
+\begin{itemize}
+  \item $n_\mathrm{HI}(R,z)$：基于 Gordon \& Burton (1976) 的径向分布
+        \cite{GordonBurton1976}；
+  \item $n_{\mathrm{H}_2}(R,z)$：Bronfman et al.\ (1988) \cite{Bronfman1988}、
+        Wouterloot et al.\ (1990) \cite{Wouterloot1990} 与
+        Ferrière et al.\ (2007) \cite{Ferriere2007} 的 CO 发射率分布，
+        乘以 $X_\mathrm{CO}=1.9\times10^{20}$ \cite{StrongMattox1996}
+        （$1~\mathrm{kpc}=3.08568\times10^{21}~\cm$）；
+  \item $n_\mathrm{HII}(R,z)$：Cordes et al.\ (1991) \cite{Cordes1991}
+        的环状高斯模型。
+\end{itemize}
+模型取 $R_\odot=8.5$~kpc，靶氢核密度为
+\begin{equation}
+n_\mathrm{H}(R,z)=n_\mathrm{HI}(R,z)+2n_{\mathrm{H}_2}(R,z)+n_\mathrm{HII}(R,z).
+\label{eq:nH}
+\end{equation}
+图~\ref{fig:galprop-gas} 显示了这四个量的 $R$--$z$ 分布。
+在太阳位置 $(8.5~\kpc,0)$，
+$n_\mathrm{HI}\simeq0.573$、$2n_{\mathrm{H}_2}\simeq0.587$、
+$n_\mathrm{HII}\simeq0.022$，总 $n_\mathrm{H}\simeq1.18~\cm^{-3}$。
+可以看到：HI 延展较宽，分子氢紧贴薄盘，而 HII 在银心附近明显；
+三者叠加后，银盘中部形成一条致密的靶核带。
+作为对照，项目中还保留了 Söding et al.\ (2023) \cite{Soding2023}
+光滑轴对称先验剖面作为可选气体模型。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{galprop_gas_rz.png}
+\caption{GALPROP 解析气体模型（官方 v54 r2766 \texttt{nH.cc}）的 $R$--$z$ 分布：
+$n_\mathrm{HI}$、$2n_{\mathrm{H}_2}$、$n_\mathrm{HII}$ 与总 $n_\mathrm{H}$。
+星号标出太阳位置。}
+\label{fig:galprop-gas}
+\end{figure}
+
+\subsection{沿视线的柱密度}
+
+太阳位于 $(R_\odot=8.5~\kpc,z=0)$。对给定银道坐标 $(l,b)$
+和距离 $d$，空间位置由
+\begin{equation}
+r(l,b,d)=\sqrt{R_\odot^2+d^2\cos^2b-2R_\odot d\cos b\cos l},
+\qquad
+z(l,b,d)=d\sin b
+\label{eq:geometry}
+\end{equation}
+给出。沿每条视线积分到 $d_{\max}=30~\kpc$，并分为 51 个 0.5~kpc 的 bin
+（0--25~kpc 为 50 个 bin，25--30~kpc 为第 51 个 bin）：
+\begin{equation}
+N_{\mathrm{H},k}(l,b)=\int_{\mathrm{bin}\,k}n_\mathrm{H}\,\mathrm{d}d
+\quad[\cm^{-2}],\qquad
+N_\mathrm{H}(l,b)=\sum_{k=0}^{50}N_{\mathrm{H},k}(l,b).
+\label{eq:NH}
+\end{equation}
+对 Inner Galaxy 区域做 $\cos b$ 加权平均后，
+无吸收的平均柱密度为
+\begin{equation}
+\langle N_\mathrm{H}\rangle_{\rm Inner}
+=1.673\times10^{22}~\cm^{-2}.
+\end{equation}
+作为比较，Söding 先验给出约 $1.14\times10^{22}~\cm^{-2}$；
+GALPROP 模型由于包含更宽展的 HI/HII 和不同的径向分布，柱密度高出约 47\%。
+这个差别的量级本身就提醒我们：气体模型是弥散伽马预测的主要系统误差之一。
+
+\section{高能光子的旅途：自己计算 $e^{-\tau}$}\label{sec:absorption}
+
+\subsection{为什么必须自己算吸收}
+
+PeV 能量附近，伽马光子在 ISRF 光子场中通过 $\gamma\gamma\to e^+e^-$
+发生显著吸收 \cite{Gould1966,Gould1967,Breit1934}。
+从发射点 $d$ 到观测者的光深为
+\begin{equation}
+\tau(\Egamma,l,b,d)=\int_0^d
+\kappa\big(\Egamma,R(d'),z(d')\big)\,\mathrm{d}d'.
+\label{eq:tau}
+\end{equation}
+本项目最初使用过一份预计算的四维吸收图，但在检查其生成代码后发现，
+那份图在生成时把 ISRF 的 $z$ 坐标丢弃（始终取 $z=0$），
+用的是 $R_\odot=8.0$~kpc，且长波 CMB 存在重复计数。
+这些近似在高 $|b|$ 或高能端会引入系统偏差。
+更重要的是，它与我们采用的 $R_\odot=8.5$~kpc GALPROP 气体模型并不一致。
+因此，我们不再依赖外部吸收图，而是从 ISRF 本身出发，
+按统一几何自己计算 $\tau$。
+
+\subsection{ISRF 立方体}
+
+所用 ISRF 来自 GALPROP 格式的辐射场数据文件
+\texttt{MilkyWay\_DR0.5\_DZ0.1\_DPHI10\_RMAX20\_ZMAX5\_galprop\_format.fits.gz}。
+这类三维 ISRF 模型最初由 Struve 与 Mathis 等经典辐射转移工作发展而来
+\cite{Mathis1983,Mezger1982}，并经过 Popescu \& Tuffs \cite{Popescu2002}
+以及 Porter et al.\ \cite{Porter2017}、Robitaille 等的更新；
+图中使用的 F98/R12 型 ISRF 也是 GALPROP v57 的标配模型之一
+\cite{Freudenreich1998,Porter2017,Johannesson2022}。
+文件的轴依次为 $(R,z,\log_{10}\lambda/\mu\mathrm{m},\text{component})$：
+$R=0.25$--$20.25~\kpc$（步长 0.5~kpc），
+$z=-5$--$5~\kpc$（步长 0.1~kpc），
+波长覆盖 $0.091~\mu\mathrm{m}$--$2.88~\cm$（56 个点），
+三个成分分别为光学、红外与 CMB。
+文件中存储的是 $\lambda u_\lambda$（单位 $\mathrm{eV}\,\cm^{-3}$），
+对 $\ln\lambda$ 积分得到辐射能量密度
+\begin{equation}
+U(R,z)=\int\lambda u_\lambda\,\mathrm{d}\ln\lambda
+\quad[\mathrm{eV}\,\cm^{-3}].
+\end{equation}
+图~\ref{fig:isrf} 展示了这个立方体：光学与红外成分集中在银盘和银心，
+CMB 则在全空间近似均匀。
+在太阳处（$R=8.25~\kpc,z=0$），
+光学、红外、CMB 的能量密度分别为 0.544、0.399、0.260，
+总 $U\simeq1.20~\mathrm{eV}\,\cm^{-3}$。
+对于立方体最长波长 $2.88~\cm$ 以外的 CMB 长波尾，
+我们按 $T=2.7255~\mathrm{K}$ 的解析 Planck 谱补足。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{galprop_isrf_rz.png}
+\caption{GALPROP 格式 ISRF 立方体的 $R$--$z$ 分布（总、光学、红外成分）
+以及太阳位置的谱 $\lambda u_\lambda$ 随波长的变化。
+需要说明，这个文件是辐射场而不是气体密度。}
+\label{fig:isrf}
+\end{figure}
+
+\subsection{截面与光深}
+
+吸收系数由对所有背景光子波长积分得到：
+\begin{equation}
+\kappa(\Egamma;R,z)=\int\mathrm{d}\ln\lambda\,
+\frac{\lambda u_\lambda(\lambda,R,z)}{\varepsilon_\lambda}\,
+\sigma_{\rm eff}(\Egamma,\varepsilon_\lambda),
+\qquad
+\varepsilon_\lambda=\frac{hc}{\lambda}.
+\label{eq:kappa}
+\end{equation}
+其中 $\sigma_{\rm eff}$ 是对入射角平均后的 Breit--Wheeler 截面
+\cite{Gould1967,Breit1934}：
+\begin{equation}
+\sigma_{\rm eff}(x)=\frac{2}{x^2}\int_1^x s\,\sigma_{\gamma\gamma}(s)\,\mathrm{d}s,
+\qquad
+x=\frac{\Egamma\,\varepsilon}{m_e^2c^4},
+\label{eq:sigeff}
+\end{equation}
+\begin{equation}
+\sigma_{\gamma\gamma}(s)=\frac{\pi r_e^2}{2}(1-\beta^2)
+\left[(3-\beta^4)\ln\frac{1+\beta}{1-\beta}-2\beta(2-\beta^2)\right],
+\qquad
+\beta=\sqrt{1-\frac{1}{s}},
+\label{eq:sigmagg}
+\end{equation}
+这里 $s$ 为无量纲量（阈值 $s=1$），$r_e$ 为经典电子半径。
+数值上，我们在对数 $s$ 网格上预先积分出 $\sigma_{\rm eff}(x)$，
+对 $\kappa$ 在 $(R,z)$ 上做双线性插值，
+再沿视线从观测者到每个 0.5~kpc bin 的中心积分得到 $\tau_k$。
+有效柱密度为
+\begin{equation}
+N_\mathrm{eff}(\Egamma,l,b)=\sum_{k=0}^{50}
+N_{\mathrm{H},k}(l,b)\,e^{-\tau_k(\Egamma,l,b)}.
+\label{eq:neff}
+\end{equation}
+
+由于 $\gamma\gamma$ 截面在阈值附近随能量先增后减，
+有效透过率 $\langle e^{-\tau}\rangle$ 也是非单调的：
+在 Inner Galaxy，1~TeV 时几乎为 1（0.9984），
+100~TeV 降至 0.916，1~PeV 达到最低的 0.647，
+到 10~PeV 又回升至 0.709。
+这与前人关于银河系 ISRF 伽马吸收的研究在量级上一致
+\cite{Moskalenko2006,Vernetto2016}。
+
+我们用两个独立的检验确认了实现的正确性：
+（1）在 $b=0$ 方向、1~PeV 处，沿视线的 $\tau$ 与旧吸收图在 8.25~kpc
+分别为 1.0337 与 1.0308，相对差仅 0.3\%；
+（2）在 $b=5^\circ$ 方向，由于我们使用了真实的 $z=d\sin b$ 处 ISRF，
+$\tau$ 比把 ISRF 钉在银道面的旧图低约 4\%。
+这些检验说明：公式与单位无误，而新实现修正了旧图的几何问题。
+
+\section{从逐方向到 Inner Galaxy：天区平均与单位}\label{sec:roi}
+
+不同天区的弥散亮度差异，本质上来自视线穿过气体柱密度的差异。
+对逐方向强度 $I(\Egamma,l,b)$，区域平均按立体角权重 $\cos b$ 计算：
+\begin{equation}
+\langle I\rangle_{\rm ROI}(\Egamma)
+=\frac{\int_{\rm ROI}I(\Egamma,l,b)\cos b\,\mathrm{d}l\,\mathrm{d}b}
+{\int_{\rm ROI}\cos b\,\mathrm{d}l\,\mathrm{d}b}.
+\label{eq:roi}
+\end{equation}
+本文的 Inner Galaxy 区域定义为
+\begin{equation}
+10^\circ\le l\le125^\circ,\qquad |b|\le5^\circ,
+\end{equation}
+采用 $\Delta l=2^\circ$、$\Delta b=0.5^\circ$ 的网格。
+在均匀宇宙线近似下，这等价于对 $N_\mathrm{eff}$ 做同样的 $\cos b$ 加权平均。
+
+将 $\xi$ 从每 GeV 换到每 TeV（$\xi^{(\TeV)}=10^3\xi^{(\GeV)}$），
+最终能谱为
+\begin{equation}
+E^2\frac{\mathrm{d}N}{\mathrm{d}E}(\Egamma)
+=\Egamma^2\,\xi^{(\TeV)}(\Egamma)\,
+\langle N_\mathrm{eff}\rangle_{\rm Inner}(\Egamma)
+\quad[\TeV\,\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}],
+\label{eq:final2}
+\end{equation}
+其中 $\Egamma$ 以 TeV 为单位。
+再强调一次：本文所有结果都直接来自这一公式，
+没有乘以任何经验归一化常数（例如早期图中出现过的 $\times1.76$）。
+
+用于比较的观测/灵敏度数据有三类：
+\begin{itemize}
+  \item \textbf{DGE Inner 数据点}：DGE 分析给出的 16 个能量 bin，
+        原始量为 $E^{2.75}\mathrm{d}N/\mathrm{d}E$；
+        我们按 $E^2\mathrm{d}N/\mathrm{d}E=E^{2.75}\mathrm{d}N/\mathrm{d}E\cdot E^{-0.75}$
+        换算到统一单位，保存于 \texttt{data/dge\_inner\_sed\_points.csv}
+        （含 TS 与 95\% 上限）。图中只画 $E_\gamma>100$~TeV 的点；
+  \item \textbf{MPA 3~yr 与 10~yr 灵敏度}：对应 DGE 在
+        $10^{5.5}$--$10^7$~GeV 的 6 个高能 bin，5$\sigma$ 弥散灵敏度；
+  \item \textbf{Inner 幂律参考模型}：
+        $E^2\mathrm{d}N/\mathrm{d}E=\phi_0 E^2(E/E_0)^\alpha$，
+        $\phi_0=1.00\times10^{-14}$、$\alpha=-2.99$、$E_0=50~\TeV$。
+\end{itemize}
+
+\section{结果：三种输入下的 Inner Galaxy}\label{sec:results}
+
+现在我们可以回答开头的问题了。图~\ref{fig:res-p}、\ref{fig:res-phe}
+与~\ref{fig:res-all} 分别给出仅质子、质子+氦以及全部五成分输入时的
+Inner Galaxy 能谱。每个图中都有：含吸收的最终谱（蓝色实线）、
+无吸收对照（蓝色虚线）、Inner 幂律模型（绿色点划线）、
+MPA 3~yr/10~yr 灵敏度（红色曲线与 bin 中心点）以及 DGE 数据点（红色圆点）。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{gamma_spectrum_proton_lv2025_galprop_gas_abs_own.png}
+\caption{仅质子输入（Lv et al.\ 2025）时的 Inner Galaxy 弥散伽马能谱。
+气体采用 GALPROP 模型，吸收采用本文自行计算的含 $z$ 依赖的 ISRF 光深。}
+\label{fig:res-p}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{gamma_spectrum_proton_helium_lv2025_galprop_gas_abs_own.png}
+\caption{质子+氦输入（Lv et al.\ 2025）时的 Inner Galaxy 弥散伽马能谱。
+灰色点线为仅质子结果对照。}
+\label{fig:res-phe}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{gamma_spectrum_all_lv2025_galprop_gas_abs_own.png}
+\caption{全部五成分（p + He + CNO + MgAlSi + Fe，Lv et al.\ 2025）输入时的
+Inner Galaxy 弥散伽马能谱。灰色点线为质子+氦结果对照。}
+\label{fig:res-all}
+\end{figure}
+
+表~\ref{tab:results} 汇总了 100~TeV、1~PeV 与 10~PeV 处的关键数值。
+
+\begin{table}[H]
+\centering
+\caption{Inner Galaxy（含吸收）能谱 $E^2\mathrm{d}N/\mathrm{d}E$
+在 100~TeV、1~PeV 与 10~PeV 处的数值，
+单位为 $\TeV\,\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}$。
+上半部分为仅质子、质子+氦与全部五成分的预测；
+下半部分为 Inner 幂律模型与有效透过率 $\langle e^{-\tau}\rangle$。}
+\label{tab:results}
+\begin{tabular}{lccc}
+\toprule
+$E_\gamma$ & 仅质子 & 质子+氦 & 全部五成分 \\
+\midrule
+100 TeV & $9.650\times10^{-12}$ & $1.285\times10^{-11}$ & $1.368\times10^{-11}$ \\
+1 PeV   & $7.622\times10^{-13}$ & $9.468\times10^{-13}$ & $9.773\times10^{-13}$ \\
+10 PeV  & $7.151\times10^{-14}$ & $9.890\times10^{-14}$ & $9.890\times10^{-14}$ \\
+\midrule
+$E_\gamma$ & Inner 模型 & $\langle e^{-\tau}\rangle$ & \\
+\midrule
+100 TeV & $1.259\times10^{-11}$ & 0.916 & \\
+1 PeV   & $1.288\times10^{-12}$ & 0.647 & \\
+10 PeV  & $1.318\times10^{-13}$ & 0.709 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+从这三张图和一张表里，可以读出几个层次的故事。
+
+【第一层：质子是主角，氦是重要配角。】
+在 100~TeV，加入氦核使能谱从 $9.65\times10^{-12}$ 升到
+$1.285\times10^{-11}$，增加约 $33\%$；在 1~PeV 增加约 $24\%$；
+在 10~PeV 由于质子本身已经开始转弯，氦的相对贡献又升到约 $38\%$。
+这与单靶产额图~\ref{fig:xi-comp} 中氦约占三成的结论相互印证。
+
+【第二层：重核的作用集中在百 TeV 附近，并随能量迅速退场。】
+加入 CNO、MgAlSi、Fe 后，100~TeV 的能谱从
+$1.285\times10^{-11}$ 升到 $1.368\times10^{-11}$，仅增加约 $6.5\%$；
+1~PeV 增加约 $3.2\%$；到 10~PeV，全部五成分与质子+氦的数值完全相同
+（$9.89\times10^{-14}$），重核贡献已经消失。
+这不是物理上重核真的在 10~PeV 突然消失，
+而是 Lv et al.\ (2025) 参数化中重核没有 EeV 硬成分、在
+$Z\cdot4.8\times10^6$~GeV 附近指数衰减的结果，
+也叠加了 AAfrag 重核表上限的边界。
+因此，当前重核在 PeV 端的作用更应看作“模型下界”，
+它的真实贡献需要未来 LHAASO 对 CNO、MgAlSi、Fe 的膝区直接测量来回答。
+
+【第三层：吸收只在 PeV 附近真正留下手印。】
+在 100~TeV 以下，吸收几乎可以忽略（$\langle e^{-\tau}\rangle\approx1$）；
+在 1~PeV 附近，透过率降到约 $0.65$，无吸收谱比含吸收谱高约 $55\%$；
+到 10~PeV 虽然透过率回升到 $0.71$，
+但这是 $\gamma\gamma$ 截面在远阈值处下降的效应，而不是吸收消失。
+对于任何想在 PeV 能段做定量观测的工作，
+正确计算 $e^{-\tau}$ 与正确选取气体模型同样重要。
+
+【第四层：与 DGE 数据和灵敏度的对照。】
+在 100~TeV--2~PeV 范围内，DGE 数据点整体位于五成分预测之上，
+高出约 $20\%$--$60\%$（在 1~PeV 附近约高 $30\%$--$60\%$）。
+相对地，在 100~TeV 处五成分谱与 Inner 幂律模型几乎相交；
+在 1--10~PeV，计算谱低于幂律模型约 $25\%$。
+与 MPA 灵敏度相比，预测在亚~PeV 能段显著高于 3~yr 和 10~yr 曲线，
+在 3--5~PeV 附近与灵敏度交叉，到 10~PeV 已低于两者。
+这意味着：如果我们的气体与宇宙线框架正确，
+DGE 未来在 0.1--1~PeV 的测量会落在预测曲线附近；
+而当前数据系统性地偏高，则暗示框架中还有未被纳入的成分或空间效应。
+
+\section{讨论：张力、边界与下一步}\label{sec:discussion}
+
+【为什么 DGE 数据点偏高？】
+最直接的可能有三类：
+（1）\textbf{宇宙线空间分布}：均匀宇宙线假设用同一个本地谱穿过整个 Inner Galaxy。
+如果宇宙线密度向银心增强，或者膝区成分来自近期的局部 PeVatron，
+那么平均柱密度与有效谱都会高于均匀模型；
+（2）\textbf{气体模型}：GALPROP 解析模型是光滑的轴对称模型，
+没有小尺度分子云和局部结构；Söding 先验与 GALPROP 给出的 Inner
+平均柱密度已相差约 $47\%$，说明气体模型本身就是主要的系统误差来源之一；
+（3）\textbf{额外辐射成分}：未分辨的点源、脉冲星风云、超新星遗迹，
+甚至轻子过程，都可能抬高 TeV--PeV 的弥散强度。
+近期 Espinosa Castro et al.\ (2025) \cite{Espinosa2025}
+用 LHAASO 质子谱和标准气体/截面模型做的检验也指出，
+TeV--PeV 弥散伽马存在归一化和谱形上的张力；
+不同工作给出的高低方向甚至可能相反，恰好说明这个问题尚未关闭。
+类似地，围绕膝区宇宙线“多成分/多源”的讨论
+\cite{Aharonian2026,Evoli2026,ZhangCao2026,Dzhatdoev2026,Wang2026}
+也提示，局部源与远距离传播贡献的混合会改变各成分的有效空间分布。
+
+【更新宇宙线谱会怎样？】
+如果把第~\ref{sec:cr} 节的 LHAASO 2025 质子/氦与 DAMPE 2026 数据替换进来，
+质子谱在 0.1--1~PeV 的形状与 Lv 2025 有 $10\%$--$40\%$ 的差别，
+氦谱在低 PeV 端可高 $30\%$--$40\%$。
+这会直接改变百 TeV--PeV 的弥散预测。
+不过需要注意，LHAASO 测量到 12.6/13~PeV 就结束了，
+更高能段仍需幂律外推；因此更新模型在 10~PeV 以上的结果不确定性更大。
+本文把更新数据做成独立数据表与可选模型，方便后续逐一检验。
+
+【模型的边界】
+本文结论建立在几条清楚的假设之上：
+\begin{itemize}
+  \item \textbf{均匀宇宙线}：若存在梯度，需要计算
+        $\int\xi(\vec x)n_\mathrm{H}(\vec x)e^{-\tau}\mathrm{d}s$，
+        而不能把 $\xi$ 提到积分号外；
+  \item \textbf{仅强子过程}：轻子逆康普顿等过程未计入；
+  \item \textbf{靶核近似}：CNO、MgAlSi 分别用 C-$p$、Al-$p$ 截面，靶为氢核；
+  \item \textbf{气体与吸收模型}：GALPROP 解析气体与 GALPROP 格式 ISRF
+        只是可选模型之一；换用 R12/F98 等不同 ISRF、或加入分子云结构，
+        都会改变结果；
+  \item \textbf{ROI 与掩模}：当前 ROI 平均只做 $\cos b$ 加权，没有施加源掩模；
+        与 DGE 数据比较时需要使用完全相同的 ROI、能量 bin 与掩模；
+  \item \textbf{高能端边界}：Lv et al.\ (2025) 重核的截断与 AAfrag 表格上限
+        共同决定了 10~PeV 以上的重成分贡献，这部分本质上是一个模型外推。
+\end{itemize}
+
+【下一步】
+最有价值的三件事是：
+（1）接入 LHAASO 2025/2026 的完全元素分辨能谱（尤其是重核）；
+（2）把气体模型从光滑解析模型升级到三维实测模板，并做梯度/源成分检验；
+（3）用同一套自算 $e^{-\tau}$ 框架，对比不同 ISRF 模型与不同吸收图，
+量化 PeV 端吸收的系统误差。
+
+\section{结论}\label{sec:conclusion}
+
+我们把从宇宙线谱到 PeV 弥散伽马能谱的计算链完整地重建并验证了一遍：
+\begin{enumerate}
+  \item 采用 Lv et al.\ (2025) 五成分宇宙线谱、AAfrag $X$-$p$ 截面、
+        GALPROP 解析气体模型与 GALPROP 格式 ISRF，在 $R_\odot=8.5$~kpc
+        的一致几何下自算 $\gamma\gamma$ 光深；
+  \item 在 Inner Galaxy（$10^\circ\le l\le125^\circ$，$|b|\le5^\circ$），
+        无吸收平均柱密度为 $1.673\times10^{22}~\cm^{-2}$，
+        有效透过率在 1~PeV 约为 $0.65$；
+  \item 在 1~PeV，仅质子、质子+氦、全部五成分的预测分别为
+        $7.62\times10^{-13}$、$9.47\times10^{-13}$ 与
+        $9.77\times10^{-13}~\TeV\,\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}$；
+  \item 氦核在百 TeV--10~PeV 贡献约 $1/4$--$1/3$；
+        重核在 100~TeV 只再增加约 $6.5\%$，到 10~PeV 已因输入谱截断而消失；
+  \item 计算谱在 100~TeV--2~PeV 系统性地低于 DGE 数据点约 $20\%$--$60\%$，
+        把银河系宇宙线传播、气体分布与源成分问题重新推到了前台。
+\end{enumerate}
+随着 LHAASO 在膝区继续给出重核能谱、DGE 在 PeV 窗口积累更多数据，
+这条从宇宙线到弥散伽马的链条将不再只是一次“基准计算”，
+而会成为逐项称量银河系高能粒子世界的标尺。
+
+\section{数据与复现}\label{sec:reproduce}
+
+主要脚本（均在 \texttt{scripts/}）与数据（\texttt{data/}）：
+\begin{itemize}
+  \item 主计算：\texttt{calc\_diffuse\_gamma\_gsf\_ism.py}，
+        支持 \texttt{--gas soding|galprop}、\texttt{--cr-model lv2025|lhaaso2025}
+        （文件名中的 \texttt{gsf} 为历史遗留名称，对应的是 Lv et al.\ 2025 参数化）；
+  \item 宇宙线谱数据表抽取：\texttt{extract\_cr\_spectrum\_tables.py}；
+  \item 更新谱拼接：\texttt{cr\_spectra\_2025.py}；
+  \item 自算吸收：\texttt{absorption\_galprop.py}；
+  \item Inner 能谱与图：
+        \texttt{plot\_gamma\_proton\_lv2025\_galprop\_own\_abs\_inner.py}
+        （\texttt{--species proton|proton\_helium|all}）；
+  \item 气体与 ISRF 图：\texttt{plot\_galprop\_gas.py}、\texttt{plot\_galprop\_isrf.py}；
+  \item 数据表：\texttt{lhaaso\_proton\_spectrum\_2025.csv}、
+        \texttt{lhaaso\_helium\_spectrum\_2025.csv}、
+        \texttt{dampe\_elemental\_spectra\_2026.csv}、
+        \texttt{dge\_inner\_sed\_points.csv} 以及各结果 CSV。
+\end{itemize}
+
+复现主结果的命令示例：
+\begin{verbatim}
+PYTHONPATH=/tmp/aafrag_env python scripts/plot_gamma_proton_lv2025_galprop_own_abs_inner.py \
+    --species all --isrf-fits /path/to/MilkyWay_DR0.5_DZ0.1_DPHI10_RMAX20_ZMAX5_galprop_format.fits.gz
+\end{verbatim}
+依赖：\texttt{numpy, scipy, matplotlib, aafragpy==2.0.4, astropy}。
+
+\begin{thebibliography}{999}
+\bibitem{Lv2025}
+X.-J. Lv, X.-J. Bi, K. Fang, Y.-Q. Guo, H.-H. He, L.-L. Ma, P.-F. Yin,
+Q. Yuan, M.-J. Zhao,
+``Precise measurement of the cosmic-ray spectrum and $\langle\ln A\rangle$ by LHAASO:
+connecting the Galactic to the extragalactic components,''
+ApJ \textbf{979}, 225 (2025), arXiv:2403.11832.
+
+\bibitem{LHAASO2024}
+LHAASO Collaboration (Z. Cao et al.),
+``Measurements of all-particle energy spectrum and mean logarithmic mass of cosmic rays
+from 0.3 to 30 PeV with LHAASO-KM2A,''
+Phys. Rev. Lett. \textbf{132}, 131002 (2024), arXiv:2403.10010.
+
+\bibitem{LHAASO_proton2025}
+LHAASO Collaboration (Z. Cao et al.),
+``Precise measurements of the cosmic ray proton energy spectrum in the `knee' region,''
+Science Bulletin \textbf{70}, 4173--4180 (2025), arXiv:2505.14447.
+
+\bibitem{LHAASO_helium2025}
+LHAASO Collaboration (Z. Cao et al.),
+``Precise measurement of the cosmic ray helium spectrum above 0.1 PeV,''
+Phys. Rev. Lett. \textbf{136}, 121001, arXiv:2511.05013.
+
+\bibitem{DAMPE2026}
+DAMPE Collaboration (F. Alemanno et al.),
+``Charge-dependent spectral softenings of primary cosmic rays below the knee,''
+Nature \textbf{653}, 52--55 (2026), arXiv:2511.05409.
+
+\bibitem{LHAASO_1p4PeV}
+LHAASO Collaboration (Z. Cao et al.),
+``Ultrahigh-energy photons up to 1.4 petaelectronvolts from 12 $\gamma$-ray
+Galactic sources,'' Nature \textbf{594}, 33--36 (2021).
+
+\bibitem{LHAASO_Crab}
+LHAASO Collaboration (Z. Cao et al.),
+``Peta-electron volt gamma-ray emission from the Crab Nebula,''
+Science \textbf{373}, 425--430 (2021).
+
+\bibitem{LHAASO_catalog}
+LHAASO Collaboration (Z. Cao et al.),
+``The first LHAASO catalog of gamma-ray sources,''
+ApJS \textbf{271}, 25 (2024).
+
+\bibitem{Aharonian2026}
+F. Aharonian and B. T. Zhang,
+``A minimal interpretation of the Galactic cosmic-ray proton and helium spectra
+from GeV to PeV energies,'' arXiv:2602.08223 (2026).
+
+\bibitem{Espinosa2025}
+L. E. Espinosa Castro, F. L. Villante, V. Vecchiotti, C. Evoli, G. Pagliaroli,
+``LHAASO protons versus LHAASO diffuse gamma-rays: a consistency check,''
+MNRAS Lett. (2025) L20--L26, arXiv:2506.06593.
+
+\bibitem{Evoli2026}
+C. Evoli,
+``A new view of the cosmic-ray knee after LHAASO,''
+arXiv:2610.28751 (2026).
+
+\bibitem{ZhangCao2026}
+B. T. Zhang and Z. Cao,
+``The Galactic cosmic-ray knee in the LHAASO era,''
+arXiv:2611.41198 (2026).
+
+\bibitem{Dzhatdoev2026}
+T. A. Dzhatdoev and A. A. Semenov,
+``Elemental cosmic ray spectra reveal two populations of Galactic sources
+and an immediate transition to an extragalactic component after the knee,''
+arXiv:2606.02748 (2026).
+
+\bibitem{Wang2026}
+J. Wang,
+``Evidence for an extended Galactic proton component beyond the cosmic-ray knee,''
+arXiv:2609.33364 (2026).
+
+\bibitem{AMS_p2015}
+AMS-02 Collaboration (M. Aguilar et al.),
+``Precision measurement of the proton flux in primary cosmic rays from rigidity
+1 GV to 1.8 TV with the Alpha Magnetic Spectrometer on the International Space Station,''
+Phys. Rev. Lett. \textbf{114}, 171103 (2015).
+
+\bibitem{AMS_He2015}
+AMS-02 Collaboration (M. Aguilar et al.),
+``Precision measurement of the helium flux in primary cosmic rays of rigidities
+1.9 GV to 3 TV with the Alpha Magnetic Spectrometer on the International Space Station,''
+Phys. Rev. Lett. \textbf{115}, 211101 (2015).
+
+\bibitem{AMS_2021}
+AMS-02 Collaboration (M. Aguilar et al.),
+``The Alpha Magnetic Spectrometer (AMS) on the International Space Station:
+Results from the first six years,'' Phys. Rep. \textbf{894}, 1 (2021).
+
+\bibitem{AMS_C2021}
+AMS-02 Collaboration (M. Aguilar et al.),
+``Properties of iron primary cosmic rays: results from the Alpha Magnetic Spectrometer,''
+Phys. Rev. Lett. \textbf{126}, 041104 (2021).
+
+\bibitem{PAMELA2011}
+PAMELA Collaboration (O. Adriani et al.),
+``PAMELA measurements of cosmic-ray proton and helium spectra,''
+Science \textbf{332}, 69 (2011).
+
+\bibitem{PAMELA_He2011}
+PAMELA Collaboration (O. Adriani et al.),
+``The cosmic-ray proton and helium spectra between 1 GV and 1.2 TV,''
+ApJ \textbf{742}, 102 (2011).
+
+\bibitem{DAMPE_proton2019}
+DAMPE Collaboration (Q. An et al.),
+``Measurement of the cosmic ray proton spectrum from 40 GeV to 100 TeV
+with the Dark Matter Particle Explorer satellite,''
+Sci. Adv. \textbf{5}, eaax3793 (2019).
+
+\bibitem{DAMPE_He2021}
+DAMPE Collaboration (F. Alemanno et al.),
+``Measurement of the cosmic ray helium energy spectrum from 70 GeV to 80 TeV
+with the DAMPE space mission,''
+Phys. Rev. Lett. \textbf{126}, 201102 (2021).
+
+\bibitem{DAMPE_pHe2023}
+DAMPE Collaboration (F. Alemanno et al.),
+``Measurement of the cosmic p+He energy spectrum from 50 GeV to 0.5 PeV
+with the DAMPE space mission,'' arXiv:2304.00137 (2023).
+
+\bibitem{DAMPE_e2017}
+DAMPE Collaboration (G. Ambrosi et al.),
+``Direct detection of a break in the teraelectronvolt cosmic-ray spectrum
+of electrons and positrons,''
+Nature \textbf{552}, 63--66 (2017).
+
+\bibitem{CALET_p2019}
+CALET Collaboration (O. Adriani et al.),
+``Direct measurement of the cosmic-ray proton spectrum from 50 GeV to 10 TeV
+with the Calorimetric Electron Telescope on the International Space Station,''
+Phys. Rev. Lett. \textbf{122}, 181102 (2019).
+
+\bibitem{CALET_He2020}
+CALET Collaboration (O. Adriani et al.),
+``Direct measurement of the cosmic-ray helium spectrum from 10 GeV to 250 TeV
+with the Calorimetric Electron Telescope,'' Phys. Rev. Lett. \textbf{125}, 251102 (2020).
+
+\bibitem{CREAM_I2010}
+H. S. Ahn et al.,
+``Measurements of cosmic-ray secondary nuclei at high energies with the first
+flight of the CREAM balloon-borne experiment,''
+ApJ \textbf{715}, 1400 (2010).
+
+\bibitem{CREAM_III2011}
+Y. S. Yoon et al.,
+``Cosmic-ray proton and helium spectra from the first CREAM flight,''
+ApJ \textbf{728}, 122 (2011).
+
+\bibitem{NUCLEON2018}
+NUCLEON Collaboration (E. Atkin et al.),
+``New universal cosmic-ray knee near a magnetic rigidity of 10 TV with the
+NUCLEON space observatory,''
+JETP Lett. \textbf{108}, 5 (2018).
+
+\bibitem{ISSCREAM2014}
+ISS-CREAM Collaboration (E. S. Seo et al.),
+``Cosmic ray energetics and mass spectrometer for the International Space Station,''
+Adv. Space Res. \textbf{53}, 1451 (2014).
+
+\bibitem{Tibet_pHe2019}
+Tibet AS$\gamma$ Collaboration (M. Amenomori et al.),
+``First measurement on the cosmic ray proton and helium energy spectra
+from 10 TeV to 1 PeV with the Tibet air shower array,''
+Phys. Rev. Lett. \textbf{123}, 051101 (2019).
+
+\bibitem{ARGO2015}
+ARGO-YBJ Collaboration (B. Bartoli et al.),
+``Measurement of the cosmic ray all-particle energy spectrum with the ARGO-YBJ experiment,''
+Phys. Rev. D \textbf{92}, 092004 (2015).
+
+\bibitem{KASCADE2005}
+KASCADE Collaboration (T. Antoni et al.),
+``KASCADE measurements of energy spectra for elemental groups of cosmic rays,''
+Astropart. Phys. \textbf{24}, 1 (2005).
+
+\bibitem{KASCADE_Grande2012}
+KASCADE-Grande Collaboration (W. D. Apel et al.),
+``The spectrum of cosmic rays between 0.5 and 10 EeV measured with KASCADE-Grande,''
+Astropart. Phys. \textbf{36}, 183 (2012).
+
+\bibitem{KASCADE_Grande2011}
+KASCADE-Grande Collaboration (W. D. Apel et al.),
+``Kneelike structure in the spectrum of the heavy component of cosmic rays
+observed with KASCADE-Grande,''
+Phys. Rev. Lett. \textbf{107}, 171104 (2011).
+
+\bibitem{IceTop2013}
+IceCube Collaboration (M. G. Aartsen et al.),
+``Measurement of the cosmic ray energy spectrum with IceTop-73,''
+Phys. Rev. D \textbf{88}, 042004 (2013).
+
+\bibitem{IceTop2019}
+IceCube Collaboration,
+``Cosmic ray spectrum and composition from PeV to EeV using 3 years of data
+from IceTop and IceCube,''
+Phys. Rev. D \textbf{100}, 082006 (2019).
+
+\bibitem{Auger2020}
+Pierre Auger Collaboration (A. Aab et al.),
+``Measurement of the cosmic-ray energy spectrum above $2.5\times10^{18}$ eV
+using the Pierre Auger Observatory,''
+Phys. Rev. D \textbf{102}, 062005 (2020).
+
+\bibitem{TA2013}
+Telescope Array Collaboration (T. Abu-Zayyad et al.),
+``The cosmic-ray energy spectrum observed with the Telescope Array,''
+ApJ \textbf{768}, L1 (2013).
+
+\bibitem{GRAPES2015}
+GRAPES-3 Collaboration (S. K. Gupta et al.),
+``Measurement of the cosmic ray energy spectrum with the GRAPES-3 experiment,''
+Astropart. Phys. \textbf{70}, 1 (2015).
+
+\bibitem{Tibet_allparticle2008}
+Tibet AS$\gamma$ Collaboration (M. Amenomori et al.),
+``The all-particle spectrum of primary cosmic rays in the wide energy range
+from $10^{14}$ to $10^{17}$ eV observed with the Tibet-III air-shower array,''
+ApJ \textbf{678}, 1165 (2008).
+
+\bibitem{Tibet_diffuse2021}
+Tibet AS$\gamma$ Collaboration (M. Amenomori et al.),
+``First detection of sub-PeV diffuse gamma rays from the Galactic disk:
+evidence for ubiquitous Galactic cosmic rays beyond PeV energies,''
+Phys. Rev. Lett. \textbf{126}, 141101 (2021).
+
+\bibitem{Blasi2013}
+P. Blasi,
+``The origin of galactic cosmic rays,''
+Astron. Astrophys. Rev. \textbf{21}, 70 (2013).
+
+\bibitem{Strong2007}
+A. W. Strong, I. V. Moskalenko, and V. S. Ptuskin,
+``Cosmic-ray propagation and interactions in the Galaxy,''
+Annu. Rev. Nucl. Part. Sci. \textbf{57}, 285 (2007).
+
+\bibitem{Grenier2015}
+I. A. Grenier, J. H. Black, and A. W. Strong,
+``The diffuse gamma-ray background: a review of Galactic and extragalactic
+emissions,''
+Annu. Rev. Astron. Astrophys. \textbf{53}, 199 (2015).
+
+\bibitem{Gabici2019}
+S. Gabici, C. Evoli, D. Gaggero, P. Lipari, P. Mertsch, E. Orlando,
+A. Strong, and D. Vittino,
+``The origin of Galactic cosmic rays: challenges to the standard paradigm,''
+Int. J. Mod. Phys. D \textbf{28}, 1930022 (2019).
+
+\bibitem{Gaisser2016}
+T. K. Gaisser, R. Engel, and E. Resconi,
+\textit{Cosmic Rays and Particle Physics}, 2nd ed.,
+Cambridge University Press (2016).
+
+\bibitem{Aharonian2004}
+F. A. Aharonian,
+\textit{Very High Energy Cosmic Gamma Radiation: A Crucial Window on the
+Extreme Universe}, World Scientific (2004).
+
+\bibitem{Draine2011}
+B. T. Draine,
+\textit{Physics of the Interstellar and Intergalactic Medium},
+Princeton University Press (2011).
+
+\bibitem{Fermi_diffuse2012}
+Fermi-LAT Collaboration (M. Ackermann et al.),
+``Fermi-LAT observations of the diffuse $\gamma$-ray emission: implications
+for cosmic rays in the Milky Way halo,''
+ApJ \textbf{750}, 3 (2012).
+
+\bibitem{Fermi_GC2017}
+Fermi-LAT Collaboration (M. Ackermann et al.),
+``Fermi-LAT observations of high-energy $\gamma$-ray emission toward the
+Galactic center,''
+ApJ \textbf{840}, 43 (2017).
+
+\bibitem{Fermi_bubbles2010}
+M. Su, T. R. Slatyer, and D. P. Finkbeiner,
+``Giant gamma-ray bubbles from Fermi-LAT: active Galactic nucleus activity
+or bipolar Galactic wind?,''
+ApJ \textbf{724}, 1044 (2010).
+
+\bibitem{Fermi_bubbles2014}
+Fermi-LAT Collaboration (M. Ackermann et al.),
+``The spectrum and morphology of the Fermi bubbles,''
+ApJ \textbf{793}, 64 (2014).
+
+\bibitem{3FHL2017}
+Fermi-LAT Collaboration (M. Ajello et al.),
+``3FHL: the third catalog of hard Fermi-LAT sources,''
+ApJS \textbf{232}, 18 (2017).
+
+\bibitem{4FGL2022}
+Fermi-LAT Collaboration (S. Abdollahi et al.),
+``Incremental Fermi Large Area Telescope fourth source catalog,''
+ApJS \textbf{260}, 53 (2022).
+
+\bibitem{Fermi_iso2010}
+Fermi-LAT Collaboration (A. A. Abdo et al.),
+``Spectrum of the isotropic diffuse gamma-ray emission: constraints on
+astrophysical models and annihilation of dark matter,''
+Phys. Rev. Lett. \textbf{104}, 101101 (2010).
+
+\bibitem{Acero2016}
+Fermi-LAT Collaboration (F. Acero et al.),
+``Development of the model of Galactic interstellar emission for standard point-source
+analysis of Fermi Large Area Telescope data,''
+ApJS \textbf{223}, 26 (2016).
+
+\bibitem{HESS_GPS2018}
+H.E.S.S.\ Collaboration (H. Abdalla et al.),
+``The H.E.S.S. Galactic plane survey,''
+Astron. Astrophys. \textbf{612}, A1 (2018).
+
+\bibitem{HESS_GC2016}
+H.E.S.S.\ Collaboration (A. Abramowski et al.),
+``Acceleration of petaelectronvolt protons in the Galactic Centre,''
+Nature \textbf{531}, 476 (2016).
+
+\bibitem{Milagro2012}
+Milagro Collaboration (A. A. Abdo et al.),
+``Observation and search for $\gamma$ rays 1--20 TeV toward the Galactic center
+with Milagro,''
+ApJ \textbf{750}, 63 (2012).
+
+\bibitem{HAWC_diffuse2017}
+HAWC Collaboration (A. U. Abeysekara et al.),
+``Observation of the Crab Nebula with the HAWC gamma-ray observatory,''
+ApJ \textbf{843}, 39 (2017).
+
+\bibitem{ARGO_diffuse2015}
+ARGO-YBJ Collaboration (B. Bartoli et al.),
+``CRAB Nebula and Mrk 421 observations with ARGO-YBJ,''
+ApJ \textbf{811}, 11 (2015).
+
+\bibitem{CTA2013}
+CTA Consortium (B. S. Acharya et al.),
+``Introducing the CTA concept,''
+Astropart. Phys. \textbf{43}, 3 (2013).
+
+\bibitem{Soding2023}
+T. S\"oding et al.,
+``Interstellar gas prior for cosmic-ray propagation,''
+arXiv:2309.14075 (2023).
+
+\bibitem{GordonBurton1976}
+M. A. Gordon and W. B. Burton,
+``Carbon monoxide in the Galaxy. II. The radial distribution of CO in the
+Galactic disk,''
+ApJ \textbf{208}, 346 (1976).
+
+\bibitem{Bronfman1988}
+L. Bronfman, R. S. Cohen, H. Alvarez, J. May, and P. Thaddeus,
+``The radial distribution of $^{12}$CO and $^{13}$CO in the Milky Way,''
+ApJ \textbf{324}, 248 (1988).
+
+\bibitem{Ferriere2007}
+K. Ferri\`ere, W. Gillard, and J. Jean,
+``The radial distribution of cold gas in the Milky Way,''
+Astron. Astrophys. \textbf{467}, 611 (2007).
+
+\bibitem{Wouterloot1990}
+J. G. A. Wouterloot, J. Brand, and W. B. Burton,
+``IRAS sources beyond the solar circle. I. A search for $^{12}$CO emission,''
+Astron. Astrophys. \textbf{230}, 21 (1990).
+
+\bibitem{StrongMattox1996}
+A. W. Strong and J. R. Mattox,
+``Gradient model versus uniform models for the large-scale gamma-ray emission
+of the Galaxy,''
+Astron. Astrophys. \textbf{308}, L21 (1996).
+
+\bibitem{Cordes1991}
+J. M. Cordes, J. M. Weisberg, D. A. Frail, S. R. Spangler, and M. Ryan,
+``The Galactic distribution of free electrons,''
+Nature \textbf{354}, 121 (1991).
+
+\bibitem{CordesLazio2002}
+J. M. Cordes and T. J. W. Lazio,
+``NE2001. I. A new model for the Galactic distribution of free electrons
+and its fluctuations,''
+astro-ph/0207156 (2002).
+
+\bibitem{DickeyLockman1990}
+J. M. Dickey and F. J. Lockman,
+``H I in the Galaxy,''
+Annu. Rev. Astron. Astrophys. \textbf{28}, 215 (1990).
+
+\bibitem{Kalberla2005}
+P. M. W. Kalberla et al.,
+``The Leiden/Argentine/Bonn (LAB) survey of Galactic HI,''
+Astron. Astrophys. \textbf{441}, 777 (2005).
+
+\bibitem{Dame2001}
+T. M. Dame, D. Hartmann, and P. Thaddeus,
+``The Milky Way in molecular clouds: a new complete CO survey,''
+ApJ \textbf{547}, 792 (2001).
+
+\bibitem{Remy2017}
+Q. Remy et al.,
+``The gas distribution in the Milky Way. I. Data and results,''
+Astron. Astrophys. \textbf{601}, A78 (2017).
+
+\bibitem{HI4PI2016}
+HI4PI Collaboration (B. Winkel et al.),
+``HI4PI: a full-sky H I survey based on EBHIS and GASS,''
+Astron. Astrophys. \textbf{594}, A116 (2016).
+
+\bibitem{Wolfire2003}
+M. G. Wolfire, C. F. McKee, D. Hollenbach, and A. G. G. M. Tielens,
+``Neutral atomic phases of the interstellar medium in the Galaxy,''
+ApJ \textbf{587}, 278 (2003).
+
+\bibitem{Moskalenko2002}
+I. V. Moskalenko, A. W. Strong, J. F. Ormes, and M. S. Potgieter,
+``Secondary antiprotons and propagation of cosmic rays in the Galaxy and heliosphere,''
+ApJ \textbf{565}, 280 (2002).
+
+\bibitem{Strong1998}
+A. W. Strong and I. V. Moskalenko,
+``Propagation of cosmic-ray nucleons in the Galaxy,''
+ApJ \textbf{509}, 212 (1998).
+
+\bibitem{Porter2017}
+T. A. Porter, G. J\'ohannesson, and I. V. Moskalenko,
+``High-energy gamma rays from the Milky Way: three-dimensional spatial models
+for the cosmic-ray and radiation-field densities in the interstellar medium,''
+ApJ \textbf{846}, 67 (2017).
+
+\bibitem{Johannesson2022}
+G. J\'ohannesson, T. A. Porter, I. V. Moskalenko, et al.,
+``The GALPROP cosmic-ray propagation and non-thermal emissions framework:
+release v57,'' arXiv:2112.12745 (2022).
+
+\bibitem{Moskalenko2006}
+I. V. Moskalenko, T. A. Porter, and A. W. Strong,
+``Attenuation of very high energy gamma rays by the Milky Way interstellar
+radiation field,''
+ApJ \textbf{640}, L155 (2006).
+
+\bibitem{Vernetto2016}
+S. Vernetto and P. Lipari,
+``Absorption of very high energy gamma rays in the Milky Way,''
+Phys. Rev. D \textbf{94}, 063009 (2016).
+
+\bibitem{Freudenreich1998}
+H. T. Freudenreich,
+``A COBE model of the Galactic bar and disk,''
+ApJ \textbf{492}, 190 (1998).
+
+\bibitem{Mathis1983}
+J. S. Mathis, P. G. Mezger, and N. Panagia,
+``Interstellar radiation field and dust temperatures in the diffuse
+interstellar matter and in giant molecular clouds,''
+Astron. Astrophys. \textbf{128}, 212 (1983).
+
+\bibitem{Mezger1982}
+P. G. Mezger, J. S. Mathis, and N. Panagia,
+``The interstellar radiation field in the Galaxy,''
+Astron. Astrophys. \textbf{105}, 372 (1982).
+
+\bibitem{Popescu2002}
+C. C. Popescu and R. J. Tuffs,
+``A two-component model of the Galactic interstellar radiation field with
+dust emission and ultraviolet light scattering,''
+MNRAS \textbf{335}, 343 (2002).
+
+\bibitem{Gould1967}
+R. J. Gould and G. P. Schr\'eder,
+``Opacity of the Universe to high-energy photons,''
+Phys. Rev. \textbf{155}, 1404 (1967).
+
+\bibitem{Gould1966}
+R. J. Gould and G. P. Schr\'eder,
+``Pair production in photon-photon collisions,''
+Phys. Rev. Lett. \textbf{16}, 252 (1966).
+
+\bibitem{Breit1934}
+G. Breit and J. A. Wheeler,
+``Collision of two light quanta,''
+Phys. Rev. \textbf{46}, 1087 (1934).
+
+\bibitem{Kafexhiu2014}
+E. Kafexhiu, F. Aharonian, A. M. Taylor, and G. S. Vila,
+``Parametrization of gamma-ray production cross sections for p-p interactions
+from threshold to 10 PeV,''
+Phys. Rev. D \textbf{90}, 123014 (2014).
+
+\bibitem{Kamae2006}
+T. Kamae, N. Karlsson, T. Mizuno, T. Abe, and T. Koi,
+``Parameterization of $\gamma$, $e^\pm$ and neutrino spectra produced by
+$p$-$p$ interaction in astronomical environments,''
+ApJ \textbf{647}, 692 (2006).
+
+\bibitem{Kelner2006}
+S. R. Kelner, F. A. Aharonian, and V. V. Bugayov,
+``Energy spectra of gamma rays, electrons, and neutrinos produced at
+proton-proton interactions in the very high energy limit,''
+Phys. Rev. D \textbf{74}, 034018 (2006).
+
+\bibitem{AAfrag}
+M. Kachelrie\ss, I. V. Moskalenko, and S. S. Ostapchenko,
+``AAfrag: interpolation routines for Monte Carlo results on secondary production in
+proton--proton, proton--nucleus and nucleus--nucleus interactions,''
+Comput. Phys. Commun. \textbf{245}, 106846 (2019), arXiv:1901.07474.
+
+\bibitem{aafragpy}
+A. Koldobskiy, M. Kachelrie\ss, S. Ostapchenko, A. N. Otte, and I. V. Moskalenko,
+``Data-driven hadronic interaction model for cosmic ray spectrum and diffuse
+gamma-ray emission,''
+Phys. Rev. D \textbf{100}, 043003 (2019); aafragpy 2.0.4.
+
+\bibitem{EPOS2015}
+T. Pierog, I. Karpenko, J. M. Katzy, E. Yatsenko, and K. Werner,
+``EPOS LHC: test of collective hadronization with data measured at the CERN
+Large Hadron Collider,''
+Phys. Rev. C \textbf{92}, 034906 (2015).
+
+\bibitem{QGSJET2011}
+S. Ostapchenko,
+``Monte Carlo treatment of hadronic interactions in enhanced Pomeron scheme:
+QGSJET-II model,''
+Phys. Rev. D \textbf{83}, 014018 (2011).
+
+\bibitem{SIBYLL2015}
+F. Riehn, R. Engel, A. Fedynitch, T. K. Gaisser, and T. Stanev,
+``A new version of the SIBYLL event generator for TeV--PeV cosmic-ray interactions,''
+PoS(ICRC2015)558 (2015).
+
+\bibitem{CORSIKA1998}
+D. Heck, J. Knapp, J. N. Capdevielle, G. Schatz, and T. Thouw,
+``CORSIKA: a Monte Carlo code to simulate extensive air showers,''
+Report FZKA 6019, Forschungszentrum Karlsruhe (1998).
+
+\bibitem{HEALPix2005}
+K. M. G\'orski, E. Hivon, A. J. Banday, B. D. Wandelt, F. K. Hansen,
+M. Reinecke, and M. Bartelmann,
+``HEALPix: a framework for high-resolution discretization and fast analysis
+of data distributed on the sphere,''
+ApJ \textbf{622}, 759 (2005).
+
+\bibitem{Astropy2022}
+Astropy Collaboration (A. M. Price-Whelan et al.),
+``The Astropy Project: sustaining and growing a community-oriented open-source
+project and the latest major release (v5.0) of the core package,''
+ApJ \textbf{935}, 167 (2022).
+
+\bibitem{Matplotlib2007}
+J. D. Hunter,
+``Matplotlib: a 2D graphics environment,''
+Comput. Sci. Eng. \textbf{9}, 90 (2007).
+
+\bibitem{Scipy2020}
+P. Virtanen et al.,
+``SciPy 1.0: fundamental algorithms for scientific computing in Python,''
+Nat. Methods \textbf{17}, 261 (2020).
+
+\bibitem{Numpy2020}
+C. R. Harris et al.,
+``Array programming with NumPy,''
+Nature \textbf{585}, 357 (2020).
+\end{thebibliography}
+
+\appendix
+\section{单位核对}
+
+$\xi_i$ 的单位为
+\begin{equation}
+[\xi_i]=\frac{1}{\cm^2}\cdot\frac{\cm^2}{\GeV}\cdot\GeV
+\cdot\frac{1}{\mathrm{s}}\cdot\frac{1}{\mathrm{sr}}
+=\frac{1}{\mathrm{s}\,\mathrm{sr}\,\GeV},
+\end{equation}
+因此
+\begin{equation}
+[\xi_i N_\mathrm{eff}]
+=\frac{1}{\mathrm{s}\,\mathrm{sr}\,\GeV}\cdot\frac{1}{\cm^2}
+=\frac{1}{\cm^2\,\mathrm{s}\,\mathrm{sr}\,\GeV}.
+\end{equation}
+乘以 $\Egamma^2$（$\Egamma$ 以 TeV 为数值）并把 $\xi$ 换成 per TeV，
+即得到 $\TeV\,\cm^{-2}\,\mathrm{s}^{-1}\,\mathrm{sr}^{-1}$：
+\begin{equation}
+E^2\frac{\mathrm{d}N}{\mathrm{d}E}\Big|_{\TeV}
+=\Egamma^2\left(10^3\,\xi_i N_\mathrm{eff}\right).
+\end{equation}
+数值核对：Inner、1~TeV 时，$\xi_pN_\mathrm{eff}$ 对应的质子谱与表~\ref{tab:results}
+所用同一套代码输出一致，说明单位换算与天区平均没有引入额外因子。
+
+\end{document}

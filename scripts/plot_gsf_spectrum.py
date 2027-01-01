@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Plot the Global Spline Fit (GSF) cosmic-ray spectra.
+"""Plot the five-component cosmic-ray spectra from Lv et al.,
+ApJ 979, 225 (2025).
 
-Transcription of plot_spectrum.c (Proton, Helium, CNO, MgAlSi, Iron),
+Species: Proton, Helium, CNO, MgAlSi, Iron;
 f0 = E^2 dN/dE in [GeV m^-2 s^-1 sr^-1] as a function of E [GeV].
+(The repository historically called this "GSF"; filenames keep the legacy
+gsf_* names.)
 """
+from pathlib import Path
+
 import numpy as np
 import matplotlib as mpl
 mpl.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.patheffects as pe
 from matplotlib.ticker import LogLocator, LogFormatterMathtext
 
 
@@ -85,8 +89,11 @@ SERIES = [
 ]
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 def main():
-    E = np.logspace(2, 10, 4001)
+    E = np.logspace(3, 10, 4001)
     curves = [(name, fn(E), color) for name, fn, color in SERIES]
 
     ink = "#191919"
@@ -123,24 +130,8 @@ def main():
         ax.plot(E, y, color=color, lw=2.0, solid_capstyle="round",
                 zorder=3, label=name)
 
-    # Direct labels: low-energy region, where the curves are well separated.
-    label_x = {"Proton": 2.2e3, "Helium": 7.5e3, "CNO": 2.2e3,
-               "MgAlSi": 7.0e3, "Iron": 2.0e4}
-    offsets = {"Proton": (4, 6), "Helium": (4, 6), "CNO": (4, -12),
-               "MgAlSi": (4, 6), "Iron": (4, 6)}
-    for name, y, color in curves:
-        lx = label_x[name]
-        ly = np.interp(np.log10(lx), np.log10(E), np.log10(y))
-        ax.annotate(name, xy=(lx, 10 ** ly),
-                    xytext=offsets[name], textcoords="offset points",
-                    fontsize=9.5, color=ink, fontweight="bold",
-                    va="bottom", ha="left",
-                    path_effects=[pe.withStroke(
-                        linewidth=2.5, foreground="white")],
-                    zorder=5)
-
-    ax.set_xlim(1e3, 1e8)
-    ax.set_ylim(3e-4, 3e2)
+    ax.set_xlim(1e3, 1e10)
+    ax.set_ylim(1e-12, 3e2)
     ax.set_xlabel(r"Energy  $E$  [GeV]")
     ax.set_ylabel(r"$E^{2}\,\mathrm{d}N/\mathrm{d}E$  "
                   r"[GeV m$^{-2}$ s$^{-1}$ sr$^{-1}$]")
@@ -167,16 +158,29 @@ def main():
                     borderpad=0.6, labelspacing=0.35)
     leg.get_frame().set_linewidth(0.8)
 
-    ax.set_title("Global Spline Fit (GSF) cosmic-ray spectra", fontsize=13,
+    ax.set_title("Cosmic-ray spectra (Lv et al., ApJ 979, 225 (2025))",
+                 fontsize=13,
                  color=ink, pad=10)
 
     fig.tight_layout()
-    fig.savefig("gsf_spectrum.png", dpi=200)
-    fig.savefig("gsf_spectrum.pdf")
-    print("wrote gsf_spectrum.png / gsf_spectrum.pdf")
+    (ROOT / "figures").mkdir(exist_ok=True)
+    (ROOT / "data").mkdir(exist_ok=True)
+    fig.savefig(ROOT / "figures" / "gsf_spectrum.png", dpi=200)
+    fig.savefig(ROOT / "figures" / "gsf_spectrum.pdf")
+    print("wrote figures/gsf_spectrum.png / .pdf")
+
+    np.savetxt(
+        ROOT / "data" / "gsf_spectrum.csv",
+        np.column_stack([E] + [c[1] for c in curves] + [total]),
+        delimiter=",",
+        header="E_GeV," + ",".join(n + "_E2dNdE_GeV_m2_s_sr"
+                                   for n, _, _ in SERIES)
+               + ",total_E2dNdE_GeV_m2_s_sr",
+        comments="", fmt="%.6e")
+    print("wrote data/gsf_spectrum.csv")
 
     # sample values for reference
-    for e in (1e3, 1e4, 1e6, 1e8):
+    for e in (1e3, 1e4, 1e6, 1e8, 1e9, 1e10):
         row = ", ".join(f"{name}={fn(e):.3g}" for name, fn, _ in SERIES)
         print(f"E={e:g} GeV: {row}")
 

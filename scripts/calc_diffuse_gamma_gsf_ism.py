@@ -132,8 +132,21 @@ GSF_TARGET = {"proton": "p-p", "helium": "He-p", "cno": "C-p",
 # ---------------------------------------------------------------------------
 # GSF 能谱（直接照抄 plot_spectrum.c，x 为 GeV，返回 E^2 dN/dE [GeV m^-2 s^-1 sr^-1]）
 # ---------------------------------------------------------------------------
-def gsf_spectrum(species, x_gev):
+def gsf_spectrum(species, x_gev, cr_model="lv2025"):
+    """E^2 dN/dE [GeV m^-2 s^-1 sr^-1].
+
+    cr_model="lv2025"     : five-component parameterisation of Lv et al.,
+                            ApJ 979, 225 (2025) (historically "GSF" here).
+    cr_model="lhaaso2025" : proton/helium replaced by LHAASO 2025 + DAMPE
+                            2026 measurements (see cr_spectra_2025.py);
+                            heavier species still use the Lv 2025 curves.
+    """
+    if cr_model not in ("lv2025", "lhaaso2025"):
+        raise ValueError(cr_model)
     x = np.asarray(x_gev, dtype=float)
+    if cr_model == "lhaaso2025" and species in ("proton", "helium"):
+        from cr_spectra_2025 import lhaaso2025_f0
+        return lhaaso2025_f0(species, x)
     out = np.zeros_like(x)
     m_cut = GSF_MASS[species] * M_P_GEV
     ok = x > m_cut
@@ -195,9 +208,9 @@ def gsf_spectrum(species, x_gev):
     return out
 
 
-def gsf_j(species, e_gev):
+def gsf_j(species, e_gev, cr_model="lv2025"):
     """GSF 微分通量 J = E^2dN/dE / E^2，GeV m^-2 -> cm^-2，并取 E<10 GeV 为 0。"""
-    j = gsf_spectrum(species, e_gev) / e_gev**2 * 1e-4
+    j = gsf_spectrum(species, e_gev, cr_model) / e_gev**2 * 1e-4
     j[e_gev < 10.0] = 0.0
     return j
 
@@ -439,7 +452,8 @@ class AbsorptionMap:
 # ---------------------------------------------------------------------------
 # 单位靶核的伽马产生率 xi(E_gamma)
 # ---------------------------------------------------------------------------
-def gamma_yield_per_target(e_gamma_gev, e_p_gev, ecut_gev=None):
+def gamma_yield_per_target(e_gamma_gev, e_p_gev, ecut_gev=None,
+                           cr_model="lv2025"):
     species = ["proton", "helium", "cno", "mgalsi", "iron"]
     xi = np.zeros_like(e_gamma_gev)
     components = {}
@@ -448,7 +462,7 @@ def gamma_yield_per_target(e_gamma_gev, e_p_gev, ecut_gev=None):
             "gam", GSF_TARGET[sp], e_p_gev, e_gamma_gev, outside_bounds="zeros"
         )
         cs = np.nan_to_num(cs) * 1e-27            # mb/GeV -> cm^2/GeV
-        j = gsf_j(sp, e_p_gev)                    # cm^-2 s^-1 sr^-1 GeV^-1
+        j = gsf_j(sp, e_p_gev, cr_model)          # cm^-2 s^-1 sr^-1 GeV^-1
         if ecut_gev is not None:                  # 可选 PeV 指数截断（唯象）
             j = j * np.exp(-e_p_gev / ecut_gev)
         integrand = j[:, None] * cs               # per target
@@ -470,6 +484,12 @@ def main():
                         help="GALPROP 模型中去掉 nHII 成分")
     parser.add_argument("--ecut-pev", type=float, default=None,
                         help="对所有 GSF 成分加 exp(-E_p/E_c) 唯象截断，E_c 以 PeV 为单位")
+    parser.add_argument("--cr-model", choices=["lv2025", "lhaaso2025"],
+                        default="lv2025",
+                        help="宇宙线谱：lv2025（五成分 Lv et al. 2025，默认）或 "
+                             "lhaaso2025（质子/氦用 LHAASO 2025 + DAMPE 2026 实测谱）")
+    parser.add_argument("--abs-map", default=ABS_FITS,
+                        help="absorption_map.fits 路径（默认用脚本内写死的路径）")
     args = parser.parse_args()
 
     gas_model = args.gas
@@ -480,6 +500,9 @@ def main():
         suffix, gas_label = "_galprop", "GALPROP (HI+2H2+HII)"
     else:
         suffix, gas_label = "_galprop_nohii", "GALPROP (HI+2H2)"
+    cr_model = args.cr_model
+    if cr_model != "lv2025":
+        suffix += "_" + cr_model
     ecut_gev = None
     if args.ecut_pev is not None:
         ecut_gev = args.ecut_pev * 1e6
@@ -491,7 +514,7 @@ def main():
     print("[*] 气体模型: {} (Rsun = {:.2f} kpc)".format(
         gas_label, GALPROP_R_SUN_KPC if gas_model == "galprop" else R_SUN_KPC))
 
-    absmap = AbsorptionMap()
+    absmap = AbsorptionMap(args.abs_map)
     e_gamma_tev = absmap.energy_tev                  # 0.1 .. 1e7 TeV, 81 点
     e_gamma_gev = e_gamma_tev * 1e3
     e_p_gev = np.logspace(0, 11, 320)                # 1 GeV .. 1e11 GeV
@@ -499,7 +522,8 @@ def main():
         e_gamma_tev[0], e_gamma_tev[-1], len(e_gamma_tev)))
 
     print("[*] 计算 xi(E_gamma) ...", flush=True)
-    xi, comps = gamma_yield_per_target(e_gamma_gev, e_p_gev, ecut_gev)
+    xi, comps = gamma_yield_per_target(e_gamma_gev, e_p_gev, ecut_gev,
+                                       cr_model=cr_model)
     for sp in comps:
         i = np.argmin(abs(e_gamma_tev - 1.0))
         print("    {:7s}: E^2 dN/dE per target at 1 TeV = {:.3e}".format(
@@ -651,7 +675,7 @@ def main():
     ax.set_xlabel(r"$E_\gamma$ [TeV]", fontsize=13)
     ax.set_ylabel(r"$E^2 \mathrm{d}N/\mathrm{d}E$ [TeV cm$^{-2}$ s$^{-1}$ sr$^{-1}$]",
                   fontsize=13)
-    ax.set_title("Diffuse $\\gamma$ from GSF cosmic rays: " + gas_label
+    ax.set_title("Diffuse $\\gamma$ from cosmic rays: " + gas_label
                  + r" gas ($pp$) + absorption", fontsize=12.5)
     ax.grid(True, which="both", ls="--", alpha=0.35)
     ax.legend(fontsize=9, loc="upper right")

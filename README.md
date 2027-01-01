@@ -43,7 +43,7 @@ J_p(E_p)  ──× dσ_pp/dEγ, ∫dE_p──▶  ξ_p(Eγ)  ──× n_H──�
 |---|---|---|
 | $E_p$ | 质子总能量 | GeV |
 | $E_\gamma$ | 伽马能量 | GeV（输出时换 TeV） |
-| $f_0(E_p)$ | GSF 的 $E^2\mathrm{d}N/\mathrm{d}E$ | $\mathrm{GeV\,m^{-2}\,s^{-1}\,sr^{-1}}$ |
+| $f_0(E_p)$ | 宇宙线谱（Lv et al. 2025）的 $E^2\mathrm{d}N/\mathrm{d}E$ | $\mathrm{GeV\,m^{-2}\,s^{-1}\,sr^{-1}}$ |
 | $J_p(E_p)$ | 质子微分通量 $\mathrm{d}N/\mathrm{d}E$ | $\mathrm{cm^{-2}\,s^{-1}\,sr^{-1}\,GeV^{-1}}$ |
 | $\mathrm{d}\sigma/\mathrm{d}E_\gamma$ | p-p 微分截面 | $\mathrm{cm^2\,GeV^{-1}}$ |
 | $\xi_p(E_\gamma)$ | 每个氢靶核的伽马产生率 | $\mathrm{s^{-1}\,sr^{-1}\,GeV^{-1}}$ |
@@ -56,7 +56,7 @@ J_p(E_p)  ──× dσ_pp/dEγ, ∫dE_p──▶  ξ_p(Eγ)  ──× n_H──�
 
 ## 2. 质子谱 → 微分通量
 
-GSF 给出的是
+Lv et al. (2025) 给出的是
 
 $$
 f_0(E_p)=E_p^2\frac{\mathrm{d}N}{\mathrm{d}E}
@@ -308,9 +308,32 @@ PYTHONPATH=./pylibs /sharegp/home/zhanglei/conda_envs/lhaaso/bin/python \
 相关脚本（均在 `scripts/`）：
 
 - 质子谱：`plot_gsf_proton.py`
-- 发射率：`plot_gamma_emission_rate_proton.py`、`plot_gamma_emission_rate_total.py`
+- 发射率：`plot_gamma_emission_rate_proton.py`、`plot_gamma_emission_rate_total.py`、`plot_gamma_emission_rate_components.py`（各宇宙线成分的 per-H 单靶发射率）
 - 气体柱密度：`plot_gas_skymap.py`、`plot_gas_column_maps.py`
-- 吸收后的 Inner/Outer 谱：`plot_gamma_proton_inner_outer_abs.py`
+- 吸收后的 Inner 谱（DGE 灵敏度只画 3 yr / 10 yr）：`plot_gamma_proton_inner_outer_abs.py`
+
+---
+
+## 12. 更新宇宙线谱（LHAASO 2025 + DAMPE 2026）
+
+作为可选的更新版输入，质子/氦可以替换为更新的直接测量：
+
+- `data/lhaaso_proton_spectrum_2025.csv`（arXiv:2505.14447, Science Bulletin 70 (2025) 4173）
+- `data/lhaaso_helium_spectrum_2025.csv`（arXiv:2511.05013, PRL 136, 121001）
+- `data/lhaaso_proton_iterated_spectrum_2025.csv`（氦论文中用于推导氦的迭代质子谱）
+- `data/dampe_elemental_spectra_2026.csv`（arXiv:2511.05409, Nature 653 (2026) 52–55，p/He/C/O/Fe）
+- 表格抽取：`scripts/extract_cr_spectrum_tables.py`
+- 拼接实现：`scripts/cr_spectra_2025.py`：DAMPE（$E_\text{tot}<1.5\times10^5$ GeV）→ LHAASO（0.18–12.6/13 PeV）对数线性插值；低于首个测量点按 Lv 2025 平滑归一；高于最高测量点按末三个点幂律外推。
+- 对比图：`scripts/plot_cr_spectra_comparison.py` → `figures/cr_spectra_lv_vs_lhaaso.png/.pdf`
+
+用法（默认仍是 `lv2025`，五成分 Lv et al. 2025）：
+
+```bash
+PYTHONPATH=./pylibs /sharegp/home/zhanglei/conda_envs/lhaaso/bin/python \
+    scripts/calc_diffuse_gamma_gsf_ism.py --gas soding --cr-model lhaaso2025
+```
+
+`gsf_spectrum(species, E, cr_model="lhaaso2025")` / `gsf_j(..., cr_model="lhaaso2025")` 中 proton 和 helium 使用新谱，CNO/MgAlSi/Fe 仍用 Lv 2025。更新版输出文件名带 `_lhaaso2025` 后缀。
 
 ---
 
